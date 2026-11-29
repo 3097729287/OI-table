@@ -21,6 +21,8 @@ type CommandDefinition = {
 export const commands = {
   "editor.toggleBreakpoint": { scope: "editor", label: "problemDebugToggleBreakpoint", defaultKey: "F9" },
   "workbench.toggleSidebar": { scope: "workspace", label: "sidebarToggle", defaultKey: "Mod+B" },
+  "workbench.closeActiveTab": { scope: "workspace", label: "closeTab", defaultKey: "Ctrl+F4" },
+  "workbench.closePaneTabs": { scope: "workspace", label: "closeAllTabs", defaultKey: "Ctrl+K" },
   "tabs.previous": { scope: "tab", defaultKey: "ArrowLeft", repeat: true },
   "tabs.next": { scope: "tab", defaultKey: "ArrowRight", repeat: true },
   "tabs.first": { scope: "tab", defaultKey: "Home" },

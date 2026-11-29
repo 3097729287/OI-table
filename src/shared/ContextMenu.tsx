@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { formatShortcut } from "./keybindings";
 import { ScrollArea } from "./ui/ScrollArea";
 import "./ui/floating-surface.css";
 import "./context-menu.css";
@@ -92,15 +93,17 @@ export function ContextMenu<Extra>({ x, y, label, items, onDismiss }: ContextMen
       {items.map((item) => {
         const { id, label, enabled, shortcut, onSelect } = item;
         const available = typeof enabled === "function" ? enabled() : enabled !== false;
+        const shortcutLabel = shortcut && formatShortcut(shortcut);
         return (
           <button key={id} type="button" role="menuitem" tabIndex={-1}
-            aria-keyshortcuts={shortcut} disabled={!available}
+            aria-keyshortcuts={available ? shortcutLabel?.replace(/^Ctrl\+/, "Control+") : undefined}
+            disabled={!available}
             onClick={() => {
               onDismiss(false);
               onSelect(item);
             }}>
             <span>{label}</span>
-            {shortcut && <span className="context-menu__shortcut" aria-hidden="true">{shortcut}</span>}
+            {shortcutLabel && <span className="context-menu__shortcut" aria-hidden="true">{shortcutLabel}</span>}
           </button>
         );
       })}

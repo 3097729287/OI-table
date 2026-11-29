@@ -1,14 +1,17 @@
 import { useCallback, useContext, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { fallbackLocale, locale, t, type MessageKey } from "../i18n";
+import { shortcutFor, type CommandId } from "../shared/commands";
 import { ContextMenu } from "../shared/ContextMenu";
 import { Icon } from "../shared/Icon";
+import { registerShortcutScope } from "../shared/keybindings";
+import { useSettings } from "../shared/settings";
 import { ScrollArea } from "../shared/ui/ScrollArea";
 import { Scrollbar } from "../shared/ui/Scrollbar";
 import { registerTabCommands } from "../shared/ui/tabCommands";
 import {
   closePaneTabs, collectWorkspaceFrames, initialLayout, previewBounds, workspaceReducer, workspaceTabId,
-  type LayoutAction, type PaneBounds, type PaneFrame, type PaneId, type PaneSize, type TabCloseScope,
+  type LayoutAction, type Pane, type PaneBounds, type PaneFrame, type PaneId, type PaneSize, type TabCloseScope,
   type WorkspaceTarget,
 } from "./layout";
 import { PaneSeparator } from "./PaneSeparator";
@@ -22,12 +25,18 @@ import "./workbench.css";
 
 const workspaceProviders = workspaceSections.flatMap(({ Provider }) => Provider ? [Provider] : []);
 
-const tabCloseActions: ReadonlyArray<{ scope: TabCloseScope; label: MessageKey }> = [
-  { scope: "current", label: "closeTab" },
+interface TabCloseAction {
+  scope: TabCloseScope;
+  label: MessageKey;
+  command?: CommandId;
+}
+
+const tabCloseActions: readonly TabCloseAction[] = [
+  { scope: "current", label: "closeTab", command: "workbench.closeActiveTab" },
   { scope: "right", label: "closeTabsToRight" },
   { scope: "left", label: "closeTabsToLeft" },
   { scope: "others", label: "closeOtherTabs" },
-  { scope: "all", label: "closeAllTabs" },
+  { scope: "all", label: "closeAllTabs", command: "workbench.closePaneTabs" },
 ];
 
 interface TabMenuAnchor {
@@ -263,6 +272,7 @@ function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTa
 }
 
 export function Workbench() {
+  const { settings } = useSettings();
   const [layout, dispatch] = useReducer(workspaceReducer, initialLayout);
   const [sidebarSection, setSidebarSection] = useState<string | undefined>(workspaceSections[0]?.id);
   const [tabMenu, setTabMenu] = useState<TabMenuAnchor | null>(null);
@@ -340,13 +350,12 @@ export function Workbench() {
     setTabMenu(null);
   }
 
-  function closeFromTabMenu(scope: TabCloseScope) {
-    if (!tabMenu || !tabMenuPane) return;
-    const next = closePaneTabs(tabMenuPane, tabMenu.view, scope);
-    if (next === tabMenuPane) return;
+  const closeTabs = useCallback((group: Pane, tab: string, scope: TabCloseScope = "current") => {
+    const next = closePaneTabs(group, tab, scope);
+    if (next === group) return;
 
-    const fallback = frames.find(({ pane }) => pane.id !== tabMenu.pane && pane.id === layout.focused)
-      ?? frames.find(({ pane }) => pane.id !== tabMenu.pane);
+    const fallback = frames.find(({ pane }) => pane.id !== group.id && pane.id === layout.focused)
+      ?? frames.find(({ pane }) => pane.id !== group.id);
     const view = next?.active ?? fallback?.pane.active;
     if (view !== undefined) {
       tabLabel(view)?.focus({ preventScroll: true });
@@ -356,8 +365,19 @@ export function Workbench() {
         ?? rail?.querySelector<HTMLButtonElement>("button");
       button?.focus({ preventScroll: true });
     }
-    dispatch({ type: "close", pane: tabMenu.pane, view: tabMenu.view, scope });
-  }
+    dispatch({ type: "close", pane: group.id, view: tab, scope });
+  }, [frames, layout.focused, sidebarResize.workbench]);
+
+  useLayoutEffect(() => {
+    if (!focusedPane) return;
+    const closeFocusedTabs = (scope: TabCloseScope) => {
+      if (!sidebarResize.workbench.current?.closest("[inert]")) closeTabs(focusedPane, focusedPane.active, scope);
+    };
+    return registerShortcutScope(window, "workspace", {
+      "workbench.closeActiveTab": () => closeFocusedTabs("current"),
+      "workbench.closePaneTabs": () => closeFocusedTabs("all"),
+    });
+  }, [focusedPane, closeTabs, sidebarResize.workbench]);
 
   const workbench = (
     <main ref={sidebarResize.workbench} className="workbench"
@@ -420,11 +440,12 @@ export function Workbench() {
       {tabMenu && tabMenuPane?.tabs.includes(tabMenu.view) && (
         <ContextMenu key={`${tabMenu.pane}:${tabMenu.view}`} x={tabMenu.x} y={tabMenu.y}
           label={t("tabActions")} onDismiss={dismissTabMenu}
-          items={tabCloseActions.map(({ scope, label }) => ({
+          items={tabCloseActions.map(({ scope, label, command }) => ({
             id: scope,
             label: t(label),
+            shortcut: command ? shortcutFor(command, settings?.keybindings) ?? undefined : undefined,
             enabled: closePaneTabs(tabMenuPane, tabMenu.view, scope) !== tabMenuPane,
-            onSelect: () => closeFromTabMenu(scope),
+            onSelect: () => closeTabs(tabMenuPane, tabMenu.view, scope),
           }))} />
       )}
     </main>
