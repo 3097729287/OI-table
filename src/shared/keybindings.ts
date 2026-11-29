@@ -1,5 +1,4 @@
-import { commandIds, commands, executeCommand, isConfigurableCommand,
-  type CommandHandlers, type CommandScope, type ConfigurableCommandId, type ShortcutOverrides } from "./commands";
+import { commandIds, commands, matchesShortcut, type CommandHandlers, type CommandScope } from "./commands";
 import { getSettingsSnapshot } from "./settings";
 
 const functionKey = /^F(?:[1-9]|1\d|2[0-4])$/;
@@ -9,22 +8,15 @@ const punctuation = new Map([
   ["Backslash", "\\"], ["Semicolon", ";"], ["Quote", "'"], ["Comma", ","], ["Period", "."], ["Slash", "/"],
 ]);
 const localKeyboard = "input, textarea, select, [role=menu], [role=dialog], dialog[open]";
-type ScopeHandlers = CommandHandlers | ((origin: EventTarget | null) => CommandHandlers | undefined);
+type ScopeHandlers<S extends CommandScope = CommandScope> =
+  CommandHandlers<S> | ((origin: EventTarget | null) => CommandHandlers<S> | undefined);
 const scopes = new WeakMap<EventTarget, { scope: CommandScope; handlers: ScopeHandlers }>();
-type Recorder = { area: HTMLElement; input: HTMLInputElement; finish: (shortcut?: string) => void };
+type Recorder = { button: HTMLButtonElement; finish: (shortcut?: string) => void };
 let recorder: Recorder | undefined;
 const browserChords = new Set([
   "D", "F", "G", "H", "J", "L", "N", "O", "P", "R", "S", "T", "U", "W", "0", "+", "=", "-", "TAB",
 ]);
 const shiftedBrowserChords = new Set(["B", "C", "D", "F", "G", "I", "J", "N", "P", "R", "T", "W", "DELETE"]);
-
-export function shortcutFor(id: ConfigurableCommandId, overrides?: ShortcutOverrides): string | null {
-  const override = overrides?.[id];
-  if (override !== undefined) return override;
-  const fallback = commands[id].defaultKey;
-  const primary = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform) ? "Meta" : "Ctrl";
-  return fallback.replace(/^Mod\+/, primary + "+");
-}
 
 function chordFromEvent(event: KeyboardEvent) {
   if (event.isComposing || event.getModifierState("AltGraph")) return undefined;
@@ -50,22 +42,25 @@ export function formatShortcut(shortcut: string) {
   return parts.map((part) => punctuation.get(part) ?? part).join("+");
 }
 
-export function registerShortcutScope(target: EventTarget, scope: CommandScope, handlers: ScopeHandlers) {
+export function registerShortcutScope<S extends CommandScope>(target: EventTarget, scope: S, handlers: ScopeHandlers<NoInfer<S>>) {
   const registration = { scope, handlers };
   scopes.set(target, registration);
   return () => { if (scopes.get(target) === registration) scopes.delete(target); };
 }
 
-export function registerShortcutRecorder(area: HTMLElement, input: HTMLInputElement, finish: Recorder["finish"]) {
-  const registration = { area, input, finish };
+export function registerShortcutRecorder(button: HTMLButtonElement, finish: Recorder["finish"]) {
+  const registration = { button, finish };
   recorder = registration;
   return () => { if (recorder === registration) recorder = undefined; };
 }
 
-function captureShortcut(event: KeyboardEvent, { input, finish }: Recorder) {
+function captureShortcut(event: KeyboardEvent, { finish }: Recorder) {
   const modified = event.ctrlKey || event.altKey || event.metaKey;
   event.stopPropagation();
-  if (!modified && (event.key === "Tab" || (event.target !== input && (event.key === "Enter" || event.key === " ")))) return;
+  if (!modified && ["Tab", "Enter", " "].includes(event.key)) {
+    if (event.repeat) event.preventDefault();
+    return;
+  }
   event.preventDefault();
   if (event.key === "Escape" && !modified && !event.shiftKey) {
     finish();
@@ -87,16 +82,12 @@ function dispatchShortcut(event: KeyboardEvent, phase: "focused" | "outer") {
     if (registration && scopePhase === phase) {
       const { scope, handlers: registered } = registration;
       const handlers = typeof registered === "function" ? registered(event.target) : registered;
-      const command = handlers && commandIds.find((id) => {
-        const definition = commands[id];
-        if (definition.scope !== scope || !handlers[id]) return false;
-        if (isConfigurableCommand(id)) return shortcutFor(id, overrides) === shortcut;
-        return definition.defaultKey === shortcut || ("alternateKey" in definition && definition.alternateKey === shortcut);
-      });
+      const command = handlers && commandIds.find((id) =>
+        commands[id].scope === scope && handlers[id] && matchesShortcut(id, shortcut, overrides));
       if (command && handlers) {
         event.preventDefault();
         event.stopPropagation();
-        if (!event.repeat || "repeat" in commands[command]) executeCommand(command, handlers);
+        if (!event.repeat || "repeat" in commands[command]) handlers[command]?.();
         return;
       }
     }
@@ -120,7 +111,7 @@ function suppressPageShortcuts(event: KeyboardEvent) {
 
 export function installKeybindings(document: Document) {
   const focused = (event: KeyboardEvent) => {
-    if (recorder && event.target instanceof Node && recorder.area.contains(event.target)) {
+    if (recorder && event.target instanceof Node && recorder.button.contains(event.target)) {
       captureShortcut(event, recorder);
       return;
     }
