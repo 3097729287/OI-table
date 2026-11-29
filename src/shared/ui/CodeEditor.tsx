@@ -10,9 +10,10 @@ import { isTauri } from "@tauri-apps/api/core";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { locale, t } from "../../i18n";
 import { codeLanguageOptions, type CodeLanguage } from "../codeLanguages";
+import { commands, shortcutFor } from "../commands";
 import { codeAutocomplete, codeLanguageExtensions, syntaxDiagnostics } from "../editor/languageSupport";
 import { Icon } from "../Icon";
-import { formatShortcut, shortcutFor } from "../keybindings";
+import { formatShortcut } from "../keybindings";
 import { updateSettings, useSettings } from "../settings";
 import { DelayedLoadingMessage, StatusMessage } from "../StatusMessage";
 import { codeSyntaxHighlighting } from "./codeEditorTheme";
@@ -31,7 +32,7 @@ const editorExtensions = [
 type SavedDraft = { state: EditorState; scroll: ReturnType<EditorView["scrollSnapshot"]> };
 
 function editorLocalization(debugEnabled: boolean, breakpointShortcut: string | null) {
-  const breakpointLabel = t("problemDebugToggleBreakpoint");
+  const breakpointLabel = t(commands["editor.toggleBreakpoint"].label);
   const hint = breakpointShortcut ? breakpointLabel + " (" + formatShortcut(breakpointShortcut) + ")" : breakpointLabel;
   return [
     codeEditorContent(t("problemCodeDraft")),

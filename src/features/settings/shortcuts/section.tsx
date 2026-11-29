@@ -1,98 +1,99 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { t } from "../../../i18n";
-import { configurableCommandIds, commands, type ConfigurableCommandId } from "../../../shared/commands";
-import { formatShortcut, registerShortcutRecorder, shortcutFor } from "../../../shared/keybindings";
+import { locale, t } from "../../../i18n";
+import {
+  commands, configurableCommandIds, planShortcutChange, scopeLabels, shortcutFor, type ConfigurableCommandId,
+} from "../../../shared/commands";
+import { formatShortcut, registerShortcutRecorder } from "../../../shared/keybindings";
 import { StatusMessage } from "../../../shared/StatusMessage";
-import { Input } from "../../../shared/ui/Fields";
 import type { SettingsSectionProps } from "../view";
+import "./shortcuts.css";
 
-type Conflict = { command: ConfigurableCommandId; other: ConfigurableCommandId; shortcut: string };
+type Binding = string | null | undefined;
+type Conflict = { command: ConfigurableCommandId; binding: Binding; others: ConfigurableCommandId[]; reserved: boolean };
 
 export default function ShortcutsSection({ settings, saving, saveChanges }: SettingsSectionProps) {
   const [recording, setRecording] = useState<ConfigurableCommandId>();
   const [conflict, setConflict] = useState<Conflict>();
-  const recordingArea = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const recordButtons = useRef<Partial<Record<ConfigurableCommandId, HTMLButtonElement | null>>>({});
+  const recordButton = useRef<HTMLButtonElement>(null);
   const overrides = settings.keybindings;
 
-  function endRecording(restoreFocus = false) {
-    setRecording(undefined);
-    if (recording && restoreFocus) {
-      window.requestAnimationFrame(() => recordButtons.current[recording]?.focus({ preventScroll: true }));
+  function save(id: ConfigurableCommandId, binding: Binding, confirmed: readonly ConfigurableCommandId[] = []) {
+    const change = planShortcutChange(id, binding, overrides);
+    if (change.reserved || change.conflicts.some((other) => !confirmed.includes(other))) {
+      setConflict({ command: id, binding, reserved: change.reserved, others: change.conflicts ?? [] });
+      return;
     }
-  }
-
-  function save(id: ConfigurableCommandId, shortcut: string | null | undefined, replace?: ConfigurableCommandId) {
-    const keybindings = { ...overrides };
-    if (shortcut === undefined) delete keybindings[id];
-    else keybindings[id] = shortcut;
-    if (replace) keybindings[replace] = null;
     setConflict(undefined);
-    void saveChanges({ keybindings });
+    void saveChanges({ keybindings: change.keybindings });
   }
 
   useLayoutEffect(() => {
-    const area = recordingArea.current;
-    const input = field.current;
-    if (!recording || !area || !input) return;
-    return registerShortcutRecorder(area, input, (shortcut) => {
-      endRecording(true);
-      if (shortcut === undefined) return;
-      const other = configurableCommandIds.find((candidate) => candidate !== recording &&
-        commands[candidate].scope === commands[recording].scope && shortcutFor(candidate, overrides) === shortcut);
-      if (other) setConflict({ command: recording, other, shortcut });
-      else save(recording, shortcut === shortcutFor(recording) ? undefined : shortcut);
+    const button = recordButton.current;
+    if (!recording || !button) return;
+    return registerShortcutRecorder(button, (shortcut) => {
+      setRecording(undefined);
+      if (shortcut !== undefined) save(recording, shortcut);
     });
   });
 
-  useLayoutEffect(() => {
-    if (recording) field.current?.focus({ preventScroll: true });
-  }, [recording]);
-
   return (
-    <>
-      {configurableCommandIds.map((id) => {
-        const label = t(commands[id].label);
-        const shortcut = shortcutFor(id, overrides);
-        return (
-          <div className="settings-row" key={id} role="group" aria-label={label}>
-            <span>{label}</span>
-            <div className="settings-shortcut-actions" ref={recording === id ? recordingArea : undefined} onBlur={(event) => {
-              if (recording === id && !event.currentTarget.contains(event.relatedTarget)) endRecording();
-            }}>
-              {recording === id ? (
-                <>
-                  <Input ref={field} readOnly value="" placeholder={t("shortcutPressKeys")}
-                    aria-label={t("shortcutRecordFor", { command: label })} />
-                  <button type="button" className="ui-field" onClick={() => endRecording(true)}>{t("libraryManagementCancel")}</button>
-                </>
-              ) : (
-                <>
-                  {shortcut ? <kbd>{formatShortcut(shortcut)}</kbd> : <span>{t("shortcutDisabled")}</span>}
-                  <button type="button" className="ui-field" ref={(button) => { recordButtons.current[id] = button; }}
-                    disabled={saving || recording !== undefined} onClick={() => {
+    <div className="shortcut-settings">
+      <div className="shortcut-list">
+        <div className="shortcut-list__head" aria-hidden="true">
+          <span>{t("shortcutCommand")}</span>
+          <span>{t("shortcutBinding")}</span>
+          <span>{t("shortcutActions")}</span>
+        </div>
+        {configurableCommandIds.map((id) => {
+          const label = t(commands[id].label);
+          const shortcut = shortcutFor(id, overrides);
+          const active = recording === id;
+          return (
+            <div className="shortcut-row" key={id} role="group" aria-label={label}>
+              <div className="shortcut-command">
+                <strong>{label}</strong>
+                <small>{t(scopeLabels[commands[id].scope])}</small>
+              </div>
+              <div className="shortcut-binding">
+                {shortcut ? shortcut.split("+").map((part, index) => (
+                  <span className="shortcut-binding__part" key={index}>
+                    {index > 0 && <span>+</span>}<kbd>{formatShortcut(part)}</kbd>
+                  </span>
+                )) : t("shortcutDisabled")}
+              </div>
+              <div className="shortcut-actions">
+                <button type="button" className="shortcut-record" ref={active ? recordButton : undefined}
+                  aria-label={t("shortcutRecordFor", { command: label })} aria-pressed={active}
+                  aria-disabled={saving}
+                  onBlur={() => { if (active) setRecording(undefined); }}
+                  onClick={(event) => {
+                    if (saving) return;
+                    event.currentTarget.focus({ preventScroll: true });
                     setConflict(undefined);
-                    setRecording(id);
-                  }}>{t("shortcutRecord")}</button>
-                  <button type="button" className="ui-field" disabled={saving || recording !== undefined || shortcut === null}
-                    onClick={() => save(id, null)}>{t("shortcutDisable")}</button>
-                  <button type="button" className="ui-field" disabled={saving || recording !== undefined || overrides?.[id] === undefined}
-                    onClick={() => save(id, undefined)}>{t("shortcutRestoreDefault")}</button>
-                </>
-              )}
+                    setRecording(active ? undefined : id);
+                  }}>
+                  <span aria-hidden="true" data-visible={!active}>{t("shortcutRecord")}</span>
+                  <span aria-hidden="true" data-visible={active}>{t("shortcutCancelRecording")}</span>
+                </button>
+                {shortcut !== null && <button type="button" disabled={saving || active}
+                  onClick={() => save(id, null)}>{t("shortcutDisable")}</button>}
+                {overrides?.[id] !== undefined && <button type="button" disabled={saving || active}
+                  onClick={() => save(id, undefined)}>{t("shortcutRestoreDefault")}</button>}
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
       {conflict && (
-        <div className="settings-shortcut-actions">
-          <StatusMessage state="error">{t("shortcutConflict", { command: t(commands[conflict.other].label) })}</StatusMessage>
-          <button type="button" className="ui-field" disabled={saving}
-            onClick={() => save(conflict.command, conflict.shortcut, conflict.other)}>{t("shortcutReplace")}</button>
-          <button type="button" className="ui-field" onClick={() => setConflict(undefined)}>{t("libraryManagementCancel")}</button>
+        <div className="shortcut-conflict">
+          <StatusMessage state="error">{conflict.reserved ? t("shortcutReserved") : t("shortcutConflict", {
+            command: new Intl.ListFormat(locale).format(conflict.others.map((id) => t(commands[id].label))),
+          })}</StatusMessage>
+          {!conflict.reserved && <button type="button" disabled={saving}
+            onClick={() => save(conflict.command, conflict.binding, conflict.others)}>{t("shortcutReplace")}</button>}
+          <button type="button" onClick={() => setConflict(undefined)}>{t("libraryManagementCancel")}</button>
         </div>
       )}
-    </>
+    </div>
   );
 }
