@@ -23,6 +23,7 @@ export const commands = {
   "workbench.toggleSidebar": { scope: "workspace", label: "sidebarToggle", defaultKey: "Mod+B" },
   "workbench.closeActiveTab": { scope: "workspace", label: "closeTab", defaultKey: "Ctrl+F4" },
   "workbench.closePaneTabs": { scope: "workspace", label: "closeAllTabs", defaultKey: "Ctrl+K" },
+  "workbench.rename": { scope: "workspace", label: "personalRename", defaultKey: "F2" },
   "tabs.previous": { scope: "tab", defaultKey: "ArrowLeft", repeat: true },
   "tabs.next": { scope: "tab", defaultKey: "ArrowRight", repeat: true },
   "tabs.first": { scope: "tab", defaultKey: "Home" },

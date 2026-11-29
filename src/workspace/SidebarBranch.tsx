@@ -1,6 +1,8 @@
-import { useId, useRef, type CSSProperties, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { t } from "../i18n";
+import type { CommandHandlers } from "../shared/commands";
 import { Icon } from "../shared/Icon";
+import { registerShortcutScope } from "../shared/keybindings";
 import { workspaceTabId } from "./layout";
 import { SidebarDisclosure } from "./SidebarDisclosure";
 import type { SidebarRowProps } from "./sidebarMenu";
@@ -17,21 +19,27 @@ interface SidebarBranchProps extends SidebarRowProps {
   loading?: boolean;
   onToggle: () => void;
   onMenu?: (position: SidebarBranchMenuPosition) => void;
+  shortcutHandlers?: CommandHandlers<"workspace">;
   children: ReactNode;
 }
 
 export function SidebarBranch({
-  title, target, depth, selectedEntry, onOpen, count, expanded, loading, onToggle, onMenu, children,
+  title, target, depth, selectedEntry, onOpen, count, expanded, loading, onToggle, onMenu, shortcutHandlers, children,
 }: SidebarBranchProps) {
   const listId = useId();
+  const row = useRef<HTMLDivElement>(null);
   const openButton = useRef<HTMLButtonElement>(null);
   const selected = selectedEntry === workspaceTabId(target);
   const toggleLabel = t("sidebarToggleBranch", { title });
   const indent = { "--menu-indent": `${Math.min((depth + 1) * 12, 60)}px` } as CSSProperties;
 
+  useLayoutEffect(() => {
+    if (row.current && shortcutHandlers) return registerShortcutScope(row.current, "workspace", shortcutHandlers);
+  }, [shortcutHandlers]);
+
   return (
     <li>
-      <div className="workbench-sidebar__branch-row" data-current={selected || undefined}
+      <div ref={row} className="workbench-sidebar__branch-row" data-current={selected || undefined}
         onContextMenu={onMenu && ((event) => {
           const anchor = openButton.current;
           if (!anchor) return;

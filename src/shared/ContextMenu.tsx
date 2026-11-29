@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { shortcutFor, type CommandId } from "./commands";
 import { formatShortcut } from "./keybindings";
+import { useSettings } from "./settings";
 import { ScrollArea } from "./ui/ScrollArea";
 import "./ui/floating-surface.css";
 import "./context-menu.css";
@@ -9,7 +11,7 @@ export interface ContextMenuItem<Extra = unknown> {
   id: string;
   label: string;
   enabled?: boolean | (() => boolean);
-  shortcut?: string;
+  command?: CommandId;
   extra?: Extra;
   onSelect: (item: ContextMenuItem<Extra>) => void;
 }
@@ -24,6 +26,7 @@ interface ContextMenuProps<Extra> {
 
 export function ContextMenu<Extra>({ x, y, label, items, onDismiss }: ContextMenuProps<Extra>) {
   const menu = useRef<HTMLDivElement>(null);
+  const { settings } = useSettings();
 
   useLayoutEffect(() => {
     const element = menu.current;
@@ -43,7 +46,7 @@ export function ContextMenu<Extra>({ x, y, label, items, onDismiss }: ContextMen
       const first = element.querySelector<HTMLButtonElement>("button:enabled") ?? element;
       first.focus({ preventScroll: true });
     }
-  }, [items, x, y]);
+  }, [items, settings?.keybindings, x, y]);
 
   useEffect(() => {
     const dismiss = () => onDismiss(false);
@@ -91,8 +94,9 @@ export function ContextMenu<Extra>({ x, y, label, items, onDismiss }: ContextMen
     <ScrollArea ref={menu} className="floating-surface context-menu" role="menu" aria-label={label} tabIndex={-1}
       orientation="vertical" focusScrollbar={false} onKeyDown={handleKeyDown}>
       {items.map((item) => {
-        const { id, label, enabled, shortcut, onSelect } = item;
+        const { id, label, enabled, command, onSelect } = item;
         const available = typeof enabled === "function" ? enabled() : enabled !== false;
+        const shortcut = command ? shortcutFor(command, settings?.keybindings) : null;
         const shortcutLabel = shortcut && formatShortcut(shortcut);
         return (
           <button key={id} type="button" role="menuitem" tabIndex={-1}

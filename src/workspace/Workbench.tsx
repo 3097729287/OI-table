@@ -1,11 +1,10 @@
 import { useCallback, useContext, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { fallbackLocale, locale, t, type MessageKey } from "../i18n";
-import { shortcutFor, type CommandId } from "../shared/commands";
+import type { CommandId } from "../shared/commands";
 import { ContextMenu } from "../shared/ContextMenu";
 import { Icon } from "../shared/Icon";
 import { registerShortcutScope } from "../shared/keybindings";
-import { useSettings } from "../shared/settings";
 import { ScrollArea } from "../shared/ui/ScrollArea";
 import { Scrollbar } from "../shared/ui/Scrollbar";
 import { registerTabCommands } from "../shared/ui/tabCommands";
@@ -272,7 +271,6 @@ function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTa
 }
 
 export function Workbench() {
-  const { settings } = useSettings();
   const [layout, dispatch] = useReducer(workspaceReducer, initialLayout);
   const [sidebarSection, setSidebarSection] = useState<string | undefined>(workspaceSections[0]?.id);
   const [tabMenu, setTabMenu] = useState<TabMenuAnchor | null>(null);
@@ -443,7 +441,7 @@ export function Workbench() {
           items={tabCloseActions.map(({ scope, label, command }) => ({
             id: scope,
             label: t(label),
-            shortcut: command ? shortcutFor(command, settings?.keybindings) ?? undefined : undefined,
+            command,
             enabled: closePaneTabs(tabMenuPane, tabMenu.view, scope) !== tabMenuPane,
             onSelect: () => closeTabs(tabMenuPane, tabMenu.view, scope),
           }))} />
