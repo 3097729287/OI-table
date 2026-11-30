@@ -1,28 +1,27 @@
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { t } from "../i18n";
+import { commands, shortcutFor, type TitledCommandId } from "./commands";
+import { formatShortcut } from "./keybindings";
+import { useSettings } from "./settings";
 import { ScrollArea } from "./ui/ScrollArea";
 import "./ui/floating-surface.css";
 import "./context-menu.css";
 
-export interface ContextMenuItem<Extra = unknown> {
-  id: string;
-  label: string;
-  enabled?: boolean | (() => boolean);
-  shortcut?: string;
-  extra?: Extra;
-  onSelect: (item: ContextMenuItem<Extra>) => void;
-}
+// In display order. A present command without a handler is shown disabled.
+export type MenuCommands = Partial<Record<TitledCommandId, () => void>>;
 
-interface ContextMenuProps<Extra> {
+interface ContextMenuProps {
   x: number;
   y: number;
   label: string;
-  items: readonly ContextMenuItem<Extra>[];
+  items: MenuCommands;
   onDismiss: (restoreFocus: boolean) => void;
 }
 
-export function ContextMenu<Extra>({ x, y, label, items, onDismiss }: ContextMenuProps<Extra>) {
+export function ContextMenu({ x, y, label, items, onDismiss }: ContextMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
+  const { settings } = useSettings();
 
   useLayoutEffect(() => {
     const element = menu.current;
@@ -42,7 +41,7 @@ export function ContextMenu<Extra>({ x, y, label, items, onDismiss }: ContextMen
       const first = element.querySelector<HTMLButtonElement>("button:enabled") ?? element;
       first.focus({ preventScroll: true });
     }
-  }, [items, x, y]);
+  }, [items, settings?.keybindings, x, y]);
 
   useEffect(() => {
     const dismiss = () => onDismiss(false);
@@ -89,18 +88,20 @@ export function ContextMenu<Extra>({ x, y, label, items, onDismiss }: ContextMen
   return createPortal(
     <ScrollArea ref={menu} className="floating-surface context-menu" role="menu" aria-label={label} tabIndex={-1}
       orientation="vertical" focusScrollbar={false} onKeyDown={handleKeyDown}>
-      {items.map((item) => {
-        const { id, label, enabled, shortcut, onSelect } = item;
-        const available = typeof enabled === "function" ? enabled() : enabled !== false;
+      {(Object.keys(items) as TitledCommandId[]).map((id) => {
+        const run = items[id];
+        const shortcut = shortcutFor(id, settings?.keybindings);
+        const shortcutLabel = shortcut && formatShortcut(shortcut);
         return (
           <button key={id} type="button" role="menuitem" tabIndex={-1}
-            aria-keyshortcuts={shortcut} disabled={!available}
+            aria-keyshortcuts={run ? shortcutLabel?.replace(/^Ctrl\+/, "Control+") : undefined}
+            disabled={!run}
             onClick={() => {
               onDismiss(false);
-              onSelect(item);
+              run?.();
             }}>
-            <span>{label}</span>
-            {shortcut && <span className="context-menu__shortcut" aria-hidden="true">{shortcut}</span>}
+            <span>{t(commands[id].titleKey)}</span>
+            {shortcutLabel && <span className="context-menu__shortcut" aria-hidden="true">{shortcutLabel}</span>}
           </button>
         );
       })}

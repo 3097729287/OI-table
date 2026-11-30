@@ -5,7 +5,7 @@ type TabAction = (tab: HTMLButtonElement) => void;
 export function registerTabCommands(list: HTMLElement, { select, openMenu }: {
   select: TabAction; openMenu?: TabAction;
 }) {
-  return registerShortcutScope(list, "tab", (target) => {
+  return registerShortcutScope(list, "navigation", (target) => {
     const current = target instanceof Element ? target.closest<HTMLButtonElement>("button[role=tab]") : null;
     if (!current || current.closest("[role=tablist]") !== list) return;
 
@@ -17,7 +17,7 @@ export function registerTabCommands(list: HTMLElement, { select, openMenu }: {
       "tabs.next": () => select(tabs[index === last ? 0 : index + 1]),
       "tabs.first": () => select(tabs[0]),
       "tabs.last": () => select(tabs[last]),
-      "tabs.openMenu": openMenu && (() => openMenu(current)),
+      "navigation.openContextMenu": openMenu && (() => openMenu(current)),
     };
   });
 }

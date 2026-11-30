@@ -3,29 +3,40 @@ import type { MessageKey } from "../i18n";
 export const scopeLabels = {
   editor: "editor",
   workspace: "workspace",
-  tab: "shortcutTabScope",
+  navigation: "shortcutNavigationScope",
   window: "shortcutWindowScope",
 } as const satisfies Record<string, MessageKey>;
 export type CommandScope = keyof typeof scopeLabels;
 
 type CommandDefinition = {
   scope: CommandScope;
-  defaultKey: string;
+  defaultKey?: string;
   repeat?: true;
 } & (
-  | { label: MessageKey; alternateKey?: never }
-  | { label?: never; alternateKey?: string }
+  | { configurable: true; titleKey: MessageKey; alternateKey?: never }
+  | { configurable?: false; titleKey?: MessageKey; alternateKey?: string }
 );
 
-// A label makes a command available in shortcut settings. IDs are persisted in user profiles.
+// Configurable command IDs are persisted in user profiles.
 export const commands = {
-  "editor.toggleBreakpoint": { scope: "editor", label: "problemDebugToggleBreakpoint", defaultKey: "F9" },
-  "workbench.toggleSidebar": { scope: "workspace", label: "sidebarToggle", defaultKey: "Mod+B" },
-  "tabs.previous": { scope: "tab", defaultKey: "ArrowLeft", repeat: true },
-  "tabs.next": { scope: "tab", defaultKey: "ArrowRight", repeat: true },
-  "tabs.first": { scope: "tab", defaultKey: "Home" },
-  "tabs.last": { scope: "tab", defaultKey: "End" },
-  "tabs.openMenu": { scope: "tab", defaultKey: "Shift+F10", alternateKey: "ContextMenu" },
+  "editor.find": { scope: "editor", titleKey: "editorFind", defaultKey: "Ctrl+F" },
+  "editor.replace": { scope: "editor", titleKey: "editorReplace", defaultKey: "Ctrl+H" },
+  "editor.toggleBreakpoint": { scope: "editor", titleKey: "problemDebugToggleBreakpoint", configurable: true, defaultKey: "F9" },
+  "workbench.toggleSidebar": { scope: "workspace", titleKey: "sidebarToggle", configurable: true, defaultKey: "Mod+B" },
+  "workbench.closeActiveTab": { scope: "workspace", titleKey: "closeTab", configurable: true, defaultKey: "Ctrl+F4" },
+  "workbench.closeTabsToRight": { scope: "workspace", titleKey: "closeTabsToRight", configurable: true },
+  "workbench.closeTabsToLeft": { scope: "workspace", titleKey: "closeTabsToLeft", configurable: true },
+  "workbench.closeOtherTabs": { scope: "workspace", titleKey: "closeOtherTabs", configurable: true },
+  "workbench.closePaneTabs": { scope: "workspace", titleKey: "closeAllTabs", configurable: true, defaultKey: "Ctrl+K" },
+  "workbench.rename": { scope: "workspace", titleKey: "personalRename", configurable: true, defaultKey: "F2" },
+  "favorites.createGroup": { scope: "workspace", titleKey: "personalCreateFavorite" },
+  "favorites.deleteGroup": { scope: "workspace", titleKey: "personalDelete" },
+  "window.toggleFullscreen": { scope: "window", titleKey: "windowToggleFullscreen", defaultKey: "F11" },
+  "tabs.previous": { scope: "navigation", defaultKey: "ArrowLeft", repeat: true },
+  "tabs.next": { scope: "navigation", defaultKey: "ArrowRight", repeat: true },
+  "tabs.first": { scope: "navigation", defaultKey: "Home" },
+  "tabs.last": { scope: "navigation", defaultKey: "End" },
+  "navigation.openContextMenu": { scope: "navigation", defaultKey: "Shift+F10", alternateKey: "ContextMenu" },
 } as const satisfies Record<string, CommandDefinition>;
 
 type Catalog = typeof commands;
@@ -33,7 +44,8 @@ export type CommandId = keyof Catalog;
 type CommandsMatching<Definition> = {
   [Id in CommandId]: Catalog[Id] extends Definition ? Id : never
 }[CommandId];
-export type ConfigurableCommandId = CommandsMatching<{ label: MessageKey }>;
+export type TitledCommandId = CommandsMatching<{ titleKey: MessageKey }>;
+export type ConfigurableCommandId = CommandsMatching<{ configurable: true }>;
 export type ShortcutOverrides = Partial<Record<ConfigurableCommandId, string | null>>;
 export type CommandHandlers<Scope extends CommandScope = CommandScope> =
   Partial<Record<CommandId, () => void>> &
@@ -41,7 +53,8 @@ export type CommandHandlers<Scope extends CommandScope = CommandScope> =
 
 export const commandIds = Object.keys(commands) as CommandId[];
 function isConfigurable(id: CommandId): id is ConfigurableCommandId {
-  return "label" in commands[id];
+  const definition: CommandDefinition = commands[id];
+  return definition.configurable === true;
 }
 export const configurableCommandIds = commandIds.filter(isConfigurable);
 
@@ -53,7 +66,9 @@ function platformKey(key: string) {
 
 export function shortcutFor(id: CommandId, overrides?: ShortcutOverrides): string | null {
   const override = isConfigurable(id) ? overrides?.[id] : undefined;
-  return override === undefined ? platformKey(commands[id].defaultKey) : override;
+  if (override !== undefined) return override;
+  const definition = commands[id];
+  return "defaultKey" in definition ? platformKey(definition.defaultKey) : null;
 }
 
 export function matchesShortcut(id: CommandId, shortcut: string, overrides?: ShortcutOverrides) {
@@ -66,7 +81,7 @@ export function planShortcutChange(id: ConfigurableCommandId, binding: string | 
   const defaultKey = shortcutFor(id);
   const effective = binding === undefined ? defaultKey : binding;
   const keybindings = { ...overrides };
-  if (effective === defaultKey) delete keybindings[id];
+  if (binding === undefined || (binding !== null && binding === defaultKey)) delete keybindings[id];
   else keybindings[id] = effective;
 
   const conflicts: ConfigurableCommandId[] = [];
