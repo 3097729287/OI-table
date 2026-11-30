@@ -11,6 +11,7 @@ const localKeyboard = "input, textarea, select, [role=menu], [role=dialog], dial
 type ScopeHandlers<S extends CommandScope = CommandScope> =
   CommandHandlers<S> | ((origin: EventTarget | null) => CommandHandlers<S> | undefined);
 const scopes = new WeakMap<EventTarget, { scope: CommandScope; handlers: ScopeHandlers }>();
+let windowShortcuts: CommandHandlers<"window"> | undefined;
 type Recorder = { button: HTMLButtonElement; finish: (shortcut?: string) => void };
 let recorder: Recorder | undefined;
 const browserChords = new Set([
@@ -42,10 +43,15 @@ export function formatShortcut(shortcut: string) {
   return parts.map((part) => punctuation.get(part) ?? part).join("+");
 }
 
-export function registerShortcutScope<S extends CommandScope>(target: EventTarget, scope: S, handlers: ScopeHandlers<NoInfer<S>>) {
+export function registerShortcutScope<S extends Exclude<CommandScope, "window">>(target: EventTarget, scope: S, handlers: ScopeHandlers<NoInfer<S>>) {
   const registration = { scope, handlers };
   scopes.set(target, registration);
   return () => { if (scopes.get(target) === registration) scopes.delete(target); };
+}
+
+export function registerWindowShortcuts(handlers: CommandHandlers<"window">) {
+  windowShortcuts = handlers;
+  return () => { if (windowShortcuts === handlers) windowShortcuts = undefined; };
 }
 
 export function registerShortcutRecorder(button: HTMLButtonElement, finish: Recorder["finish"]) {
@@ -76,22 +82,30 @@ function dispatchShortcut(event: KeyboardEvent, phase: "focused" | "outer") {
   const shortcut = chordFromEvent(event);
   if (!shortcut) return;
   const overrides = getSettingsSnapshot().settings?.keybindings;
+
+  const dispatch = (scope: CommandScope, handlers: CommandHandlers) => {
+    const command = commandIds.find((id) =>
+      commands[id].scope === scope && handlers[id] && matchesShortcut(id, shortcut, overrides));
+    if (!command) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat || "repeat" in commands[command]) handlers[command]?.();
+    return true;
+  };
+
   for (const target of event.composedPath()) {
     const scopePhase = target instanceof Element ? "focused" : "outer";
     const registration = scopes.get(target);
     if (registration && scopePhase === phase) {
       const { scope, handlers: registered } = registration;
       const handlers = typeof registered === "function" ? registered(event.target) : registered;
-      const command = handlers && commandIds.find((id) =>
-        commands[id].scope === scope && handlers[id] && matchesShortcut(id, shortcut, overrides));
-      if (command && handlers) {
-        event.preventDefault();
-        event.stopPropagation();
-        if (!event.repeat || "repeat" in commands[command]) handlers[command]?.();
-        return;
-      }
+      if (handlers && dispatch(scope, handlers)) return;
     }
-    if (target instanceof Element && target.matches(localKeyboard)) return;
+    if (target instanceof Element && target.matches(localKeyboard)) break;
+  }
+  // Try window commands after local and workspace commands, even inside inputs and dialogs.
+  if (phase === "outer" && windowShortcuts) {
+    dispatch("window", windowShortcuts);
   }
 }
 

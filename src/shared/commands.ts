@@ -31,7 +31,7 @@ export const commands = {
   "workbench.rename": { scope: "workspace", titleKey: "personalRename", configurable: true, defaultKey: "F2" },
   "favorites.createGroup": { scope: "workspace", titleKey: "personalCreateFavorite" },
   "favorites.deleteGroup": { scope: "workspace", titleKey: "personalDelete" },
-  "window.toggleFullscreen": { scope: "window", titleKey: "windowToggleFullscreen", defaultKey: "F11" },
+  "window.toggleFullscreen": { scope: "window", titleKey: "windowToggleFullscreen", configurable: true, defaultKey: "F11" },
   "tabs.previous": { scope: "navigation", defaultKey: "ArrowLeft", repeat: true },
   "tabs.next": { scope: "navigation", defaultKey: "ArrowRight", repeat: true },
   "tabs.first": { scope: "navigation", defaultKey: "Home" },

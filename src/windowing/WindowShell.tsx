@@ -1,9 +1,9 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useCallback, useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { scheduleProblemComponentsPreload } from "../features/problem/problemComponents";
-import { registerShortcutScope } from "../shared/keybindings";
+import { registerShortcutScope, registerWindowShortcuts } from "../shared/keybindings";
 import { useSettings } from "../shared/settings";
 import { locale, t } from "../i18n";
 import { useLanguagePreference } from "../i18n/languagePreference";
@@ -20,6 +20,8 @@ export function WindowShell() {
   const [configuration, setConfiguration] = useState<"ready" | "failed">();
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [windowClosing, setWindowClosing] = useState(false);
+  const [fullscreenFailed, setFullscreenFailed] = useState(false);
+  const fullscreenInFlight = useRef(false);
   const [draftCloseFailure, setDraftCloseFailure] = useState<"external" | "save">();
   const Page = currentWindow?.Page;
   const startupSettled = configuration !== undefined && (settings !== undefined || loadFailed);
@@ -30,6 +32,27 @@ export function WindowShell() {
       return registerShortcutScope(document, "workspace", { "workbench.toggleSidebar": toggleSidebar });
     }
   }, [toggleSidebar, windowClosing]);
+
+  useLayoutEffect(() => {
+    if (!isTauri() || windowClosing) return;
+    const nativeWindow = getCurrentWindow();
+
+    async function toggleFullscreen() {
+      if (fullscreenInFlight.current) return;
+      fullscreenInFlight.current = true;
+      setFullscreenFailed(false);
+      try {
+        await nativeWindow.setFullscreen(!(await nativeWindow.isFullscreen()));
+      } catch (error) {
+        console.error(error);
+        setFullscreenFailed(true);
+      } finally {
+        fullscreenInFlight.current = false;
+      }
+    }
+
+    return registerWindowShortcuts({ "window.toggleFullscreen": toggleFullscreen });
+  }, [windowClosing]);
 
   useLayoutEffect(() => {
     document.documentElement.lang = locale;
@@ -136,6 +159,9 @@ export function WindowShell() {
         } : configuration === "failed" ? {
           state: "error",
           message: t("windowConfigurationFailed"),
+        } : fullscreenFailed ? {
+          state: "error",
+          message: t("windowActionFailed"),
         } : undefined}
       />
       <div className="window-content" inert={windowClosing}>
