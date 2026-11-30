@@ -19,6 +19,7 @@ import { DelayedLoadingMessage, StatusMessage } from "../StatusMessage";
 import { codeSyntaxHighlighting } from "./codeEditorTheme";
 import { breakpointLines, codeEditorBreakpointGutter, codeEditorDebugReadOnly, debugLine as debugLineField,
   setBreakpointLines, setDebugLine } from "./codeEditorDebug";
+import { closeEditorSearch } from "./codeEditorSearch";
 import { CodeEditorSurface, codeEditorContent, codeEditorDefaultKeymap, codeEditorSurfaceExtensions } from "./CodeEditorSurface";
 import type { ProblemDraftSession } from "./problemDraftSession";
 import { Select } from "./Select";
@@ -187,6 +188,7 @@ export default function CodeEditor({ draft, preferredLanguage, onLaunch, running
     const editor = view.current;
     const previous = activeLanguage.current;
     if (!editor || next === previous) return;
+    closeEditorSearch(editor);
     drafts.current.set(previous, { state: editor.state, scroll: editor.scrollSnapshot() });
     const saved = drafts.current.get(next);
     editor.setState(saved?.state ?? createDraft(next));

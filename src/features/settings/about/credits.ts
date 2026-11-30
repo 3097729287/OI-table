@@ -14,6 +14,7 @@ export const frontendProjects = [
   { name: "@codemirror/lang-python", version: "6.2.1", license: "MIT" },
   { name: "@codemirror/language", version: "6.13.1", license: "MIT" },
   { name: "@codemirror/lint", version: "6.9.8", license: "MIT" },
+  { name: "@codemirror/search", version: "6.7.2", license: "MIT" },
   { name: "@codemirror/state", version: "6.7.6", license: "MIT" },
   { name: "@codemirror/view", version: "6.43.15", license: "MIT" },
   { name: "@lezer/common", version: "1.5.6", license: "MIT" },

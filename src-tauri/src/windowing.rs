@@ -133,7 +133,9 @@ pub fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
             .permission("core:window:allow-start-dragging")
             .permission("core:window:allow-internal-toggle-maximize")
             .permission("core:window:allow-is-maximized")
+            .permission("core:window:allow-is-fullscreen")
             .permission("core:window:allow-minimize")
+            .permission("core:window:allow-set-fullscreen")
             .permission("core:window:allow-toggle-maximize")
             .permission("core:window:allow-close"),
     )?;
