@@ -71,7 +71,8 @@ function tabDetails(view: WorkspaceView, target: WorkspaceTarget) {
 }
 
 // Keep the mounted page and its scrollport together when moving between pane elements.
-function PanePanelHost({ pane, children }: { pane: PaneId; children: ReactNode }) {
+function PanePanelHost({ pane, active, children }: { pane: PaneId; active: boolean; children: ReactNode }) {
+  const opened = useRef(false);
   const [host] = useState(() => {
     const element = document.createElement("div");
     element.className = "workbench-panel-host";
@@ -84,6 +85,14 @@ function PanePanelHost({ pane, children }: { pane: PaneId; children: ReactNode }
       else parent.appendChild(host);
     }
   }, [host, pane]);
+  useLayoutEffect(() => {
+    if (!active || opened.current) return;
+    opened.current = true;
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      host.firstElementChild?.animate([{ opacity: 0.5 }, { opacity: 1 }],
+        { duration: 180, easing: "cubic-bezier(0.2, 0.75, 0.25, 1)" });
+    }
+  }, [active, host]);
   useLayoutEffect(() => () => host.remove(), [host]);
   return createPortal(children, host);
 }
@@ -403,7 +412,7 @@ export function Workbench() {
             const { pane } = frame;
             const { Page } = view;
             return (
-              <PanePanelHost key={id} pane={pane.id}>
+              <PanePanelHost key={id} pane={pane.id} active={pane.active === id}>
                 <ScrollArea as="section" id={`workbench-panel-${id}`} className="workbench-panel"
                   data-drop-pane={pane.id}
                   role="tabpanel" aria-labelledby={`workbench-tab-${id}`} tabIndex={0}

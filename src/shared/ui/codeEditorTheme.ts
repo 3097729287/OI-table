@@ -29,8 +29,9 @@ export const codeEditorTheme = EditorView.theme({
     border: "0",
   },
   ".cm-activeLineGutter, .cm-activeLine": { backgroundColor: "var(--editor-active-line-background)" },
+  ".cm-selectionLayer .cm-selectionBackground": { display: "none" },
   ".cm-selectionBackground": { backgroundColor: "var(--editor-selection-background)" },
-  "&.cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": {
+  "&.cm-editor.cm-focused .code-editor-selection .cm-selectionBackground": {
     backgroundColor: "var(--editor-focused-selection-background)",
   },
   "&.cm-focused .cm-matchingBracket": { backgroundColor: "var(--editor-matching-bracket-background)" },
