@@ -19,6 +19,8 @@ type CommandDefinition = {
 
 // Configurable command IDs are persisted in user profiles.
 export const commands = {
+  "editor.find": { scope: "editor", titleKey: "editorFind", defaultKey: "Ctrl+F" },
+  "editor.replace": { scope: "editor", titleKey: "editorReplace", defaultKey: "Ctrl+H" },
   "editor.toggleBreakpoint": { scope: "editor", titleKey: "problemDebugToggleBreakpoint", configurable: true, defaultKey: "F9" },
   "workbench.toggleSidebar": { scope: "workspace", titleKey: "sidebarToggle", configurable: true, defaultKey: "Mod+B" },
   "workbench.closeActiveTab": { scope: "workspace", titleKey: "closeTab", configurable: true, defaultKey: "Ctrl+F4" },
@@ -29,6 +31,7 @@ export const commands = {
   "workbench.rename": { scope: "workspace", titleKey: "personalRename", configurable: true, defaultKey: "F2" },
   "favorites.createGroup": { scope: "workspace", titleKey: "personalCreateFavorite" },
   "favorites.deleteGroup": { scope: "workspace", titleKey: "personalDelete" },
+  "window.toggleFullscreen": { scope: "window", titleKey: "windowToggleFullscreen", defaultKey: "F11" },
   "tabs.previous": { scope: "navigation", defaultKey: "ArrowLeft", repeat: true },
   "tabs.next": { scope: "navigation", defaultKey: "ArrowRight", repeat: true },
   "tabs.first": { scope: "navigation", defaultKey: "Home" },
