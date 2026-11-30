@@ -37,6 +37,17 @@ export function SidebarBranch({
     if (row.current && shortcutHandlers) return registerShortcutScope(row.current, "workspace", shortcutHandlers);
   }, [shortcutHandlers]);
 
+  useLayoutEffect(() => {
+    const anchor = openButton.current;
+    if (!anchor || !onMenu) return;
+    return registerShortcutScope(anchor, "navigation", {
+      "navigation.openContextMenu": () => {
+        const { left, bottom } = anchor.getBoundingClientRect();
+        onMenu({ anchor, x: left, y: bottom });
+      },
+    });
+  }, [onMenu]);
+
   return (
     <li>
       <div ref={row} className="workbench-sidebar__branch-row" data-current={selected || undefined}
@@ -52,13 +63,7 @@ export function SidebarBranch({
         </button>
         <button ref={openButton} type="button" className="workbench-sidebar__branch-open"
           aria-current={selected || undefined} aria-haspopup={onMenu ? "menu" : undefined}
-          title={title} onClick={() => onOpen(target)} onKeyDown={onMenu && ((event) => {
-            if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return;
-            event.preventDefault();
-            const anchor = event.currentTarget;
-            const { left, bottom } = anchor.getBoundingClientRect();
-            onMenu({ anchor, x: left, y: bottom });
-          })}>
+          title={title} onClick={() => onOpen(target)}>
           <span className="workbench-sidebar__label">{title}</span>
           {count !== undefined && <span className="workbench-sidebar__branch-count">{count}</span>}
         </button>

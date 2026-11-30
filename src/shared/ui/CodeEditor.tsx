@@ -32,7 +32,7 @@ const editorExtensions = [
 type SavedDraft = { state: EditorState; scroll: ReturnType<EditorView["scrollSnapshot"]> };
 
 function editorLocalization(debugEnabled: boolean, breakpointShortcut: string | null) {
-  const breakpointLabel = t(commands["editor.toggleBreakpoint"].label);
+  const breakpointLabel = t(commands["editor.toggleBreakpoint"].titleKey);
   const hint = breakpointShortcut ? breakpointLabel + " (" + formatShortcut(breakpointShortcut) + ")" : breakpointLabel;
   return [
     codeEditorContent(t("problemCodeDraft")),

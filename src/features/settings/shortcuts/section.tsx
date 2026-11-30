@@ -45,7 +45,7 @@ export default function ShortcutsSection({ settings, saving, saveChanges }: Sett
           <span>{t("shortcutActions")}</span>
         </div>
         {configurableCommandIds.map((id) => {
-          const label = t(commands[id].label);
+          const label = t(commands[id].titleKey);
           const shortcut = shortcutFor(id, overrides);
           const active = recording === id;
           return (
@@ -59,7 +59,7 @@ export default function ShortcutsSection({ settings, saving, saveChanges }: Sett
                   <span className="shortcut-binding__part" key={index}>
                     {index > 0 && <span>+</span>}<kbd>{formatShortcut(part)}</kbd>
                   </span>
-                )) : t("shortcutDisabled")}
+                )) : t(overrides[id] === null ? "shortcutDisabled" : "shortcutUnassigned")}
               </div>
               <div className="shortcut-actions">
                 <button type="button" className="shortcut-record" ref={active ? recordButton : undefined}
@@ -87,7 +87,7 @@ export default function ShortcutsSection({ settings, saving, saveChanges }: Sett
       {conflict && (
         <div className="shortcut-conflict">
           <StatusMessage state="error">{conflict.reserved ? t("shortcutReserved") : t("shortcutConflict", {
-            command: new Intl.ListFormat(locale).format(conflict.others.map((id) => t(commands[id].label))),
+            command: new Intl.ListFormat(locale).format(conflict.others.map((id) => t(commands[id].titleKey))),
           })}</StatusMessage>
           {!conflict.reserved && <button type="button" disabled={saving}
             onClick={() => save(conflict.command, conflict.binding, conflict.others)}>{t("shortcutReplace")}</button>}

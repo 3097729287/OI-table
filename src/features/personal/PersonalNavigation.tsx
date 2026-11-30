@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
-import { t, type MessageKey } from "../../i18n";
-import type { CommandId } from "../../shared/commands";
-import { ContextMenu } from "../../shared/ContextMenu";
+import { t } from "../../i18n";
+import type { CommandHandlers } from "../../shared/commands";
+import { ContextMenu, type MenuCommands } from "../../shared/ContextMenu";
 import { collectionName, usePersonalCollections, type PersonalCollection } from "../../shared/personalCollections";
 import type { LibraryProblemQuery } from "../../shared/problemLibrary";
 import { SidebarBranch, type SidebarBranchMenuPosition } from "../../workspace/SidebarBranch";
@@ -12,28 +12,13 @@ import { PersonalCollectionDialog } from "./PersonalCollectionDialog";
 
 type FavoriteDialogMode = "edit" | "delete";
 
-interface FavoriteMenuAction {
-  id: string;
-  label: MessageKey;
-  mode: FavoriteDialogMode;
-  command?: CommandId;
-}
-
-const favoriteMenuActions: Record<"root" | "collection", readonly FavoriteMenuAction[]> = {
-  root: [{ id: "create", label: "personalCreateFavorite", mode: "edit" }],
-  collection: [
-    { id: "rename", label: "personalRename", mode: "edit", command: "workbench.rename" },
-    { id: "delete", label: "personalDelete", mode: "delete" },
-  ],
-};
-
 interface FavoriteGroupProps extends Omit<SidebarRowProps, "title" | "target"> {
   collection: PersonalCollection;
   onMenu(position: SidebarBranchMenuPosition): void;
-  onRename(): void;
+  shortcutHandlers: CommandHandlers<"workspace">;
 }
 
-function FavoriteGroup({ collection, depth, onMenu, onRename, ...navigation }: FavoriteGroupProps) {
+function FavoriteGroup({ collection, depth, onMenu, shortcutHandlers, ...navigation }: FavoriteGroupProps) {
   const [expanded, setExpanded] = useState(false);
   const { id, problemCount } = collection;
   const personal = useMemo<LibraryProblemQuery["personal"]>(() => ({ kind: "favorite", id }), [id]);
@@ -43,7 +28,7 @@ function FavoriteGroup({ collection, depth, onMenu, onRename, ...navigation }: F
     <SidebarBranch {...navigation} title={collectionName(collection)} target={favoriteGroupTarget(collection)}
       count={problemCount} depth={depth} expanded={expanded} onToggle={() => setExpanded((open) => !open)}
       loading={menu.initialLoading} onMenu={collection.builtin ? undefined : onMenu}
-      shortcutHandlers={collection.builtin ? undefined : { "workbench.rename": onRename }}>
+      shortcutHandlers={collection.builtin ? undefined : shortcutHandlers}>
       {menu.page.items.length === 0 && !menu.failed && !menu.initialLoading && (
         <li className="workbench-sidebar__status">{t("problemListEmpty")}</li>
       )}
@@ -63,6 +48,13 @@ export function FavoritesNavigation({ depth, title, target, ...navigation }: Sid
     setDialog({ mode, current });
   }
 
+  function groupCommands(collection: PersonalCollection, anchor?: HTMLButtonElement) {
+    return {
+      "workbench.rename": () => openDialog("edit", collection, anchor),
+      "favorites.deleteGroup": () => openDialog("delete", collection, anchor),
+    } satisfies MenuCommands;
+  }
+
   return (
     <>
       <SidebarBranch {...navigation} title={title} target={target}
@@ -70,7 +62,7 @@ export function FavoritesNavigation({ depth, title, target, ...navigation }: Sid
         onMenu={setMenu}>
         {collections?.map((collection) => <FavoriteGroup {...navigation} key={collection.id} collection={collection} depth={depth + 1}
           onMenu={(position) => setMenu({ ...position, current: collection })}
-          onRename={() => openDialog("edit", collection)} />)}
+          shortcutHandlers={groupCommands(collection)} />)}
         {failed && <li><button type="button" onClick={retry}>{t("personalCollectionLoadFailed")} · {t("retry")}</button></li>}
         {!failed && collections?.length === 0 && <li className="workbench-sidebar__status">{t("personalCollectionEmpty")}</li>}
       </SidebarBranch>
@@ -79,12 +71,9 @@ export function FavoritesNavigation({ depth, title, target, ...navigation }: Sid
           setMenu(undefined);
           if (restoreFocus) menu.anchor.focus({ preventScroll: true });
         }}
-        items={favoriteMenuActions[menu.current ? "collection" : "root"].map(({ id, label, mode, command }) => ({
-          id,
-          label: t(label),
-          command,
-          onSelect: () => openDialog(mode, menu.current, menu.anchor),
-        }))} />}
+        items={menu.current ? groupCommands(menu.current, menu.anchor) : {
+          "favorites.createGroup": () => openDialog("edit", undefined, menu.anchor),
+        }} />}
       {dialog && <PersonalCollectionDialog {...dialog} onClose={() => setDialog(undefined)}
         onSaved={dialog.current ? (collection) => navigation.onOpen(favoriteGroupTarget(collection)) : undefined} />}
     </>
