@@ -156,7 +156,8 @@ function MarkdownCodeTabs({ variants }: { variants: readonly MarkdownCodeVariant
 
   return (
     <div className="markdown-viewer__code-example">
-      <ScrollArea className="markdown-viewer__code-tab-strip" viewportRef={viewport} orientation="horizontal" focusScrollbar>
+      <ScrollArea className="markdown-viewer__code-tab-strip" viewportRef={viewport} orientation="horizontal"
+        data-scrollbar-placement="outside" focusScrollbar>
         <div ref={list} className="markdown-viewer__code-tabs" role="tablist" aria-label={t("problemCodeTab")}>
           {variants.map(({ language, title }, index) => (
             <button key={index} id={`${id}-tab-${index}`} data-variant-index={index} type="button" role="tab"

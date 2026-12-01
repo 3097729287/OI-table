@@ -54,7 +54,6 @@
 }
 
 .workbench-sidebar {
-  --sidebar-menu-end-padding: calc(var(--scrollbar-hit-size) + var(--scrollbar-hit-padding));
   grid-area: 1 / 2;
   min-inline-size: 0;
   min-block-size: 0;
@@ -69,11 +68,6 @@
 .workbench-sidebar > .scroll-area > .scroll-area__viewport {
   position: relative;
   overscroll-behavior: contain;
-}
-
-.workbench-sidebar > .scroll-area > .scrollbar[data-orientation="vertical"] .scrollbar__thumb::after {
-  inset-inline: auto 0;
-  inline-size: var(--scrollbar-line);
 }
 
 .workbench-sidebar-resizer {
@@ -110,7 +104,7 @@
   gap: var(--space-sm);
   inline-size: 100%;
   min-block-size: var(--sidebar-row-height);
-  padding-inline: calc(var(--space-sm) + var(--menu-indent)) var(--sidebar-menu-end-padding);
+  padding-inline: calc(var(--space-sm) + var(--menu-indent)) var(--space-sm);
   text-align: start;
   white-space: nowrap;
   font-size: var(--ui-font-size-small);
@@ -142,7 +136,7 @@
 .workbench-sidebar .workbench-sidebar__branch-open {
   grid-column: 3;
   min-inline-size: 0;
-  padding-inline: 0 var(--sidebar-menu-end-padding);
+  padding-inline: 0 var(--space-sm);
 }
 
 .workbench-sidebar__branch-count {
@@ -156,7 +150,7 @@
   display: flex;
   align-items: center;
   min-block-size: var(--sidebar-row-height);
-  padding-inline: calc(var(--space-sm) + var(--menu-indent)) var(--sidebar-menu-end-padding);
+  padding-inline: calc(var(--space-sm) + var(--menu-indent)) var(--space-sm);
   color: var(--muted-color);
   font-size: var(--ui-font-size-small);
 }
@@ -314,10 +308,6 @@
   inline-size: max-content;
   min-inline-size: 100%;
   overflow: clip;
-}
-
-.pane-toolbar .pane-tab-scrollbar[data-orientation="horizontal"] {
-  inset-block: calc(100% - var(--scrollbar-hit-padding)) auto;
 }
 
 .workbench-panes[data-tab-dragging="true"] .scrollbar.pane-tab-scrollbar {

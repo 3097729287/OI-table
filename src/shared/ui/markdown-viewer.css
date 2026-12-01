@@ -101,6 +101,7 @@
 .markdown-viewer__code-panel {
   position: relative;
   min-block-size: 36px;
+  border-block-start: 1px solid var(--control-border);
 }
 
 .markdown-viewer__code-copy {
@@ -109,10 +110,6 @@
   inset-block-start: 4px;
   inset-inline-end: 4px;
   background: var(--window-background);
-}
-
-.markdown-viewer__code-tab-strip {
-  border-block-end: 1px solid var(--control-border);
 }
 
 .markdown-viewer__code-tab-strip > .scroll-area__viewport {
@@ -124,18 +121,13 @@
   pointer-events: auto;
 }
 
-.markdown-viewer__code-tab-strip > .scrollbar[data-orientation="horizontal"] .scrollbar__thumb::after {
-  inset-block: auto 0;
-  block-size: var(--scrollbar-line);
-}
-
 .markdown-viewer__code-tabs {
   display: flex;
   inline-size: max-content;
   min-inline-size: 100%;
   min-block-size: 36px;
   gap: 4px;
-  padding: 4px;
+  padding: 4px 4px 0;
 }
 
 .markdown-viewer__code-tabs button {

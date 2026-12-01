@@ -44,10 +44,6 @@
   pointer-events: auto;
 }
 
-.problem-collections-popover__body:has(> .scrollbar[data-overflow="true"]) > .scroll-area__viewport {
-  padding-inline-end: calc(var(--favorite-list-inset) + var(--scrollbar-hit-size));
-}
-
 .problem-collections-popover__items {
   margin: 0;
   padding: 0;

@@ -62,6 +62,11 @@
   block-size: var(--scrollbar-hit-size);
 }
 
+[data-scrollbar-placement="outside"] > .scrollbar[data-orientation="horizontal"] {
+  inset-block: calc(100% - var(--scrollbar-hit-padding)) auto;
+  block-size: calc(var(--scrollbar-hit-padding) + var(--scrollbar-line));
+}
+
 .scroll-area:has(> .scrollbar[data-orientation="vertical"][data-overflow="true"]) > .scrollbar[data-orientation="horizontal"] {
   inset-inline-end: calc(var(--scrollbar-end-inset, 0px) + var(--scrollbar-hit-size));
 }
@@ -89,11 +94,13 @@
 }
 
 .scrollbar[data-orientation="vertical"] .scrollbar__thumb::after {
-  inset-inline: var(--scrollbar-hit-padding);
+  inset-inline: auto 0;
+  inline-size: var(--scrollbar-line);
 }
 
 .scrollbar[data-orientation="horizontal"] .scrollbar__thumb::after {
-  inset-block: var(--scrollbar-hit-padding);
+  inset-block: auto 0;
+  block-size: var(--scrollbar-line);
 }
 
 .scrollbar:hover {

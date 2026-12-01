@@ -205,6 +205,7 @@ function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTa
 
   return (
     <div className="pane-toolbar scrollbar-host" data-tablist-pane={pane} data-focused={focused}
+      data-scrollbar-placement="outside"
       onPointerDown={() => dispatch({ type: "focus", pane })}
       onFocusCapture={() => dispatch({ type: "focus", pane })}>
       <div ref={list} id={listId} className="pane-tabs" role="tablist" data-tab-scrollport
