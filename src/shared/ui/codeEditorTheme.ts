@@ -8,7 +8,6 @@ export const codeEditorTheme = EditorView.theme({
   "&": {
     height: "100%", backgroundColor: "var(--window-background)", color: "var(--text-color)",
   },
-  "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "var(--editor-font-family)", fontSize: "var(--editor-font-size)", lineHeight: "1.6" },
   ".cm-content": {
     padding: "var(--space-sm) 0", caretColor: "var(--code-editor-caret)", fontVariantLigatures: "contextual",

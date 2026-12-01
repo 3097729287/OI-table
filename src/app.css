@@ -43,7 +43,7 @@
 :where(*, *::before, *::after) {
   box-sizing: border-box;
   margin: 0;
-  outline: none;
+  outline: none !important;
   user-select: none;
 }
 

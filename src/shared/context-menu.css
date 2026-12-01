@@ -28,7 +28,7 @@
   cursor: pointer;
 }
 
-.context-menu button:enabled:is(:hover, :focus-visible) {
+.context-menu button:enabled:hover {
   background: var(--title-bar-hover);
 }
 

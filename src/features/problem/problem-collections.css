@@ -69,8 +69,8 @@
   cursor: pointer;
 }
 
-.problem-collections-popover__item:is(:hover, :has(input:focus-visible)),
-.problem-collections-popover__create:enabled:is(:hover, :focus-visible) {
+.problem-collections-popover__item:hover,
+.problem-collections-popover__create:enabled:hover {
   background: var(--favorite-row-hover);
 }
 
@@ -174,7 +174,7 @@
   text-align: start;
 }
 
-.problem-collections-popover__create:enabled:is(:hover, :focus-visible) {
+.problem-collections-popover__create:enabled:hover {
   color: var(--text-color);
 }
 

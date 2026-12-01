@@ -70,7 +70,7 @@
   visibility: hidden;
 }
 
-:is(.scroll-area, .scrollbar-host):is(:hover, :focus-within) > .scrollbar,
+:is(.scroll-area, .scrollbar-host):hover > .scrollbar,
 .scrollbar[data-dragging="true"] {
   opacity: 1;
   pointer-events: auto;
@@ -102,11 +102,6 @@
 
 .scrollbar[data-dragging="true"] {
   --scrollbar-thumb-color: var(--scrollbar-thumb-active-color);
-}
-
-.scrollbar:focus-visible {
-  box-shadow: none;
-  --scrollbar-thumb-color: var(--text-color);
 }
 
 @media (prefers-reduced-motion: no-preference) {

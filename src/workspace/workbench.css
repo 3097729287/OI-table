@@ -372,7 +372,7 @@
   transition: opacity var(--workspace-motion), background-color var(--workspace-motion);
 }
 
-.workbench-tab:is([data-selected="true"], :hover, :focus-within) .workbench-tab__close {
+.workbench-tab:is([data-selected="true"], :hover) .workbench-tab__close {
   opacity: 1;
   pointer-events: auto;
 }
@@ -384,7 +384,7 @@
   }
 }
 
-.workbench-tab:is(:hover, :focus-within) {
+.workbench-tab:hover {
   background: var(--title-bar-hover);
   color: var(--text-color);
 }
