@@ -203,7 +203,7 @@
   font-weight: 600;
 }
 
-.library-management__button[data-action="uninstall"]:enabled:not([aria-disabled="true"]):is(:hover, :focus-visible) {
+.library-management__button[data-action="uninstall"]:enabled:not([aria-disabled="true"]):hover {
   color: var(--error-color);
 }
 
@@ -215,7 +215,7 @@
   cursor: pointer;
 }
 
-.library-management__button:enabled:not([aria-disabled="true"]):is(:hover, :focus-visible) {
+.library-management__button:enabled:not([aria-disabled="true"]):hover {
   background: var(--navigation-hover);
 }
 
@@ -223,7 +223,7 @@
   background: var(--navigation-selected);
 }
 
-.library-management__button[data-variant="primary"]:enabled:not([aria-disabled="true"]):is(:hover, :focus-visible) {
+.library-management__button[data-variant="primary"]:enabled:not([aria-disabled="true"]):hover {
   background: var(--accent-hover);
 }
 
@@ -386,7 +386,7 @@ details.library-management__toast-details p {
   cursor: pointer;
 }
 
-:is(.library-management__dialog-close, .library-management__toast-close):enabled:not([aria-disabled="true"]):is(:hover, :focus-visible) {
+:is(.library-management__dialog-close, .library-management__toast-close):enabled:not([aria-disabled="true"]):hover {
   background: var(--navigation-hover);
   color: var(--text-color);
 }

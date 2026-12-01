@@ -50,11 +50,6 @@
   min-inline-size: 0;
 }
 
-.code-editor__surface .cm-content:focus-visible {
-  outline: none;
-  box-shadow: none;
-}
-
 .code-editor__surface .cm-tooltip-autocomplete .cm-completionIcon {
   inline-size: 1em;
   block-size: 1em;
@@ -186,7 +181,7 @@
   pointer-events: none;
 }
 
-.code-editor__surface:is(:hover, :focus-within) .code-editor__scrollbars > .scrollbar {
+.code-editor__surface:hover .code-editor__scrollbars > .scrollbar {
   opacity: 1;
   pointer-events: auto;
 }
@@ -202,7 +197,7 @@
   pointer-events: none;
 }
 
-.code-editor__surface:is(:hover, :focus-within) .code-editor__popup-scrollbar > .scrollbar {
+.code-editor__surface:hover .code-editor__popup-scrollbar > .scrollbar {
   opacity: 1;
   pointer-events: auto;
 }

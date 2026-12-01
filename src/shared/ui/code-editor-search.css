@@ -95,15 +95,9 @@
   background: var(--sidebar-background);
 }
 
-.code-editor-search .ui-field:focus-within {
-  border-color: var(--accent-color);
-}
-
 .code-editor-search .ui-input__control {
   block-size: 100%;
   padding: 0 4px;
-  box-shadow: none;
-  outline: none;
 }
 
 .code-editor-search .ui-input__control::placeholder {
@@ -143,7 +137,6 @@
 
 .code-editor-search button:enabled:hover { background: var(--navigation-hover); }
 .code-editor-search button:disabled { opacity: 0.4; }
-.code-editor-search button:focus-visible { outline: 1px solid var(--accent-color); outline-offset: -1px; }
 .code-editor-search button[aria-pressed="true"] {
   background: var(--navigation-selected);
   box-shadow: inset 0 0 0 1px var(--accent-color);
