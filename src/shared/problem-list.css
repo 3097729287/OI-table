@@ -92,7 +92,6 @@
   --scrollbar-hit-padding: 5px;
   --scrollbar-hit-size: calc(var(--scrollbar-line) + 2 * var(--scrollbar-hit-padding));
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) var(--scrollbar-hit-size);
   min-block-size: 6rem;
 }
 

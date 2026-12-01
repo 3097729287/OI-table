@@ -181,14 +181,30 @@
   pointer-events: none;
 }
 
+:where(.code-editor__scrollbars > .scrollbar[data-orientation="vertical"]) {
+  --scrollbar-line: 2.5px;
+  --scrollbar-thumb-color: color-mix(in srgb, var(--muted-color) 55%, transparent);
+}
+
 .code-editor__surface:hover .code-editor__scrollbars > .scrollbar {
   opacity: 1;
   pointer-events: auto;
 }
 
+/* Both tracks run to the corner. The bottom stripe handles horizontal dragging there. */
 .code-editor__scrollbars:has(> .scrollbar[data-orientation="vertical"][data-overflow="true"])
   > .scrollbar[data-orientation="horizontal"] {
-  inset-inline-end: var(--scrollbar-hit-size);
+  --vertical-track-start: calc(100% - var(--scrollbar-hit-size));
+  --horizontal-thumb-start: calc(100% - var(--scrollbar-line));
+  z-index: 2;
+  clip-path: polygon(
+    0 0,
+    var(--vertical-track-start) 0,
+    var(--vertical-track-start) var(--horizontal-thumb-start),
+    100% var(--horizontal-thumb-start),
+    100% 100%,
+    0 100%
+  );
 }
 
 .code-editor__popup-scrollbar {

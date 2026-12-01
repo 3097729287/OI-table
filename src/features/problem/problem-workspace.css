@@ -22,7 +22,6 @@
 .problem-workspace__bar {
   display: flex;
   min-inline-size: 0;
-  border-block-end: 1px solid var(--problem-workspace-border);
   background: var(--problem-toolbar-background);
 }
 
@@ -36,10 +35,6 @@
   align-items: stretch;
   min-block-size: var(--problem-tab-height);
   overflow: auto hidden;
-}
-
-.problem-workspace__tabrail > .scrollbar[data-orientation="horizontal"] {
-  inset-block: calc(100% - var(--scrollbar-hit-padding)) auto;
 }
 
 .problem-workspace[data-problem-tab-dragging="true"] .problem-workspace__tabrail > .scrollbar {
@@ -151,6 +146,7 @@
 
 .problem-workspace__body {
   position: relative;
+  border-block-start: 1px solid var(--problem-workspace-border);
 }
 
 .problem-workspace__host {
@@ -159,6 +155,17 @@
 
 .problem-workspace__panel {
   overflow: clip;
+}
+
+/* Keep the scrollbar draggable where its track meets the split handle. */
+.problem-workspace__panel > .scroll-area > .scrollbar,
+.problem-workspace__panel .code-editor__scrollbars {
+  z-index: 3;
+}
+
+:is(.problem-workspace__panel > .scroll-area, .problem-workspace__panel .code-editor__scrollbars)
+  > .scrollbar[data-overflow="true"] {
+  pointer-events: auto;
 }
 
 .problem-workspace__panel[hidden] {

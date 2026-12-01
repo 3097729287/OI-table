@@ -95,7 +95,7 @@ function WorkspaceTabs({ id, pane, label, dropEnd, onSelectTab, children }: {
   }, [onSelectTab]);
 
   return (
-    <div className="problem-workspace__tabrail scrollbar-host">
+    <div className="problem-workspace__tabrail scrollbar-host" data-scrollbar-placement="outside">
       <div ref={viewport} id={id} className="problem-workspace__tabs" role="tablist"
         data-problem-tablist={pane} aria-label={label} data-drop-end={dropEnd}>
         {children}
