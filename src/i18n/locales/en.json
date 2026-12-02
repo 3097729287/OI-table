@@ -23,7 +23,7 @@
   "libraryManagementDropDescription": "A package can contain one or more problem libraries",
   "libraryManagementSourceReady": "Package selected",
   "libraryManagementImportConfirm": "Import",
-  "libraryManagementCancel": "Cancel",
+  "cancel": "Cancel",
   "libraryManagementOneSource": "Choose one folder or ZIP file at a time.",
   "libraryManagementInvalidSource": "Choose a readable folder or ZIP file.",
   "libraryManagementSelectionError": "Could not open the package picker.",

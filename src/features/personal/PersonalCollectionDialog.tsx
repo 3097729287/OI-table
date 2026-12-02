@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { FormDialog } from "../../shared/ui/FormDialog";
 import { t, type MessageKey } from "../../i18n";
 import { Icon } from "../../shared/Icon";
 import { collectionName, deletePersonalCollection, savePersonalCollection, type PersonalCollection } from "../../shared/personalCollections";
@@ -26,33 +26,20 @@ function errorMessage(error: unknown, fallback: MessageKey) {
 }
 
 export function PersonalCollectionDialog({ current, mode = "edit", inlineHeader, onClose, onSaved }: PersonalCollectionDialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const inFlight = useRef(false);
-  const titleId = useId();
   const descriptionId = useId();
   const nameId = useId();
-  const cancelId = useId();
   const [name, setName] = useState(current?.name ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey>();
   const inline = inlineHeader !== undefined;
   const deleting = mode === "delete";
-  const firstControl = deleting ? cancelId : nameId;
   const title = deleting ? t("personalDelete") : current ? t("personalRename") : t("personalCreateFavorite");
   const canSubmit = !current?.builtin && (deleting ? current !== undefined : name.trim().length > 0);
 
   useLayoutEffect(() => {
-    const element = dialog.current;
-    const trigger = document.activeElement;
-    element?.showModal();
-    document.getElementById(firstControl)?.focus({ preventScroll: true });
-    return () => {
-      element?.close();
-      if (element && trigger instanceof HTMLElement && trigger.isConnected && document.activeElement === document.body) {
-        trigger.focus({ preventScroll: true });
-      }
-    };
-  }, [firstControl, inline]);
+    if (inline) document.getElementById(nameId)?.focus({ preventScroll: true });
+  }, [inline, nameId]);
 
   function close() {
     if (!inFlight.current) onClose();
@@ -112,47 +99,23 @@ export function PersonalCollectionDialog({ current, mode = "edit", inlineHeader,
     );
   }
 
-  const form = (
-    <form onSubmit={handleSubmit}>
-      <header className="personal-dialog__header">
-        <h2 id={titleId}>{title}</h2>
-        <button type="button" className="ui-icon-button" aria-label={t("close")} title={t("close")}
-          aria-disabled={busy || undefined} onClick={close}><Icon name="close" size={14} /></button>
-      </header>
-      <div className="personal-dialog__body">
-        {deleting && current && (
-          <p id={descriptionId} data-selectable>
-            {t("personalDeleteFavoriteDescription", { name: collectionName(current) })}
-          </p>
-        )}
-        {!deleting && (
-          <div className="personal-dialog__field">
-            <label htmlFor={nameId}>{fieldName}</label>
-            {nameInput}
-          </div>
-        )}
-        {feedback}
-      </div>
-      <footer className="personal-dialog__footer">
-        {busy && <span className="personal-dialog__status" role="status">
-          {deleting ? t("personalCollectionDeleting") : t("personalCollectionSaving")}
-        </span>}
-        <button id={cancelId} type="button" className="ui-field personal-dialog__button"
-          aria-disabled={busy || undefined} onClick={close}>{t("libraryManagementCancel")}</button>
-        <button type="submit" className="ui-field personal-dialog__button" data-variant={deleting ? "danger" : "primary"}
-          disabled={!canSubmit} aria-disabled={busy || undefined} aria-busy={busy || undefined}>
-          {deleting ? t("personalDelete") : current ? t("save") : t("personalCreate")}
-        </button>
-      </footer>
-    </form>
-  );
-
-  return createPortal(
-    <dialog ref={dialog} className="personal-dialog" aria-labelledby={titleId}
-      aria-describedby={deleting ? descriptionId : undefined}
-      onCancel={(event) => { event.preventDefault(); close(); }}>
-      {form}
-    </dialog>,
-    document.body,
+  return (
+    <FormDialog title={title} descriptionId={deleting ? descriptionId : undefined} initialFocusId={deleting ? undefined : nameId}
+      destructive={deleting} busy={busy} submitting={busy} submitDisabled={!canSubmit}
+      status={busy ? t(deleting ? "personalCollectionDeleting" : "personalCollectionSaving") : undefined}
+      submitLabel={deleting ? t("personalDelete") : current ? t("save") : t("personalCreate")} onSubmit={submit} onClose={close}>
+      {deleting && current && (
+        <p id={descriptionId} data-selectable>
+          {t("personalDeleteFavoriteDescription", { name: collectionName(current) })}
+        </p>
+      )}
+      {!deleting && (
+        <div className="personal-dialog__field">
+          <label htmlFor={nameId}>{fieldName}</label>
+          {nameInput}
+        </div>
+      )}
+      {feedback}
+    </FormDialog>
   );
 }

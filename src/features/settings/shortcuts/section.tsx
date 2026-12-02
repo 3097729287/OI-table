@@ -91,7 +91,7 @@ export default function ShortcutsSection({ settings, saving, saveChanges }: Sett
           })}</StatusMessage>
           {!conflict.reserved && <button type="button" disabled={saving}
             onClick={() => save(conflict.command, conflict.binding, conflict.others)}>{t("shortcutReplace")}</button>}
-          <button type="button" onClick={() => setConflict(undefined)}>{t("libraryManagementCancel")}</button>
+          <button type="button" onClick={() => setConflict(undefined)}>{t("cancel")}</button>
         </div>
       )}
     </div>

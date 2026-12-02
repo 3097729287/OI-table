@@ -42,20 +42,18 @@
   --system-highlight: Highlight;
   --system-highlight-text: HighlightText;
 
-  /* 右键菜单、浮层和个人收藏弹窗 */
+  /* 右键菜单、浮层和表单弹窗 */
   --floating-surface-border: var(--workbench-border);
   --context-menu-pressed-background: color-mix(in srgb, var(--title-bar-hover) 90%, var(--text-color));
   --popover-shadow-near-color: color-mix(in srgb, black 8%, transparent);
   --popover-shadow-far-color: color-mix(in srgb, black 11%, transparent);
-  --personal-dialog-shadow-color: color-mix(in srgb, black 24%, transparent);
-  --personal-dialog-backdrop: rgb(0 0 0 / 35%);
-  --personal-dialog-primary-hover: color-mix(in srgb, var(--accent-color) 88%, var(--text-color));
-  --personal-dialog-danger-hover: color-mix(in srgb, var(--error-color) 12%, var(--window-background));
+  --form-dialog-shadow-color: light-dark(#1b25342b, #0008);
+  --form-dialog-backdrop: light-dark(#10203455, #020509aa);
+  --form-dialog-primary-hover: color-mix(in srgb, var(--accent-color) 88%, var(--text-color));
+  --form-dialog-danger-hover: color-mix(in srgb, var(--error-color) 12%, var(--window-background));
 
   /* 题库导入、通知与收藏状态 */
   --library-toast-shadow-color: light-dark(#1b253418, #0005);
-  --library-dialog-shadow-color: light-dark(#1b25342b, #0008);
-  --library-dialog-backdrop: light-dark(#10203455, #020509aa);
   --library-drop-border: color-mix(in srgb, var(--accent-color) 45%, var(--control-border));
   --library-import-selected-background: color-mix(in srgb, var(--accent-color) 12%, var(--window-background));
   --library-import-error-background: color-mix(in srgb, var(--error-color) 8%, var(--window-background));

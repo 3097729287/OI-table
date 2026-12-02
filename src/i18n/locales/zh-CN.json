@@ -23,7 +23,7 @@
   "libraryManagementDropDescription": "支持包含一个或多个题库的题包",
   "libraryManagementSourceReady": "已选择题包",
   "libraryManagementImportConfirm": "导入",
-  "libraryManagementCancel": "取消",
+  "cancel": "取消",
   "libraryManagementOneSource": "每次请选择一个文件夹或 ZIP 文件。",
   "libraryManagementInvalidSource": "请选择一个可读取的文件夹或 ZIP 文件。",
   "libraryManagementSelectionError": "无法打开题包选择器。",

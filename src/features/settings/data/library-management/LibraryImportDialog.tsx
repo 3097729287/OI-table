@@ -1,7 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useId, useRef, useState } from "react";
+import { FormDialog } from "../../../../shared/ui/FormDialog";
 import { t } from "../../../../i18n";
 import { Icon } from "../../../../shared/Icon";
 import { pickProblemLibrarySource, type ProblemLibrarySource } from "../../../../shared/problemLibrary";
@@ -13,21 +13,13 @@ interface LibraryImportDialogProps {
 }
 
 export function LibraryImportDialog({ onClose, onImport }: LibraryImportDialogProps) {
-  const titleId = useId();
   const descriptionId = useId();
-  const dialog = useRef<HTMLDialogElement>(null);
   const dropZone = useRef<HTMLDivElement>(null);
   const running = useRef(false);
   const [path, setPath] = useState<string>();
   const [working, setWorking] = useState<"pick" | "import">();
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<ReturnType<typeof operationError>>();
-
-  useLayoutEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -98,65 +90,40 @@ export function LibraryImportDialog({ onClose, onImport }: LibraryImportDialogPr
   const importing = working === "import";
   const fileName = path?.split(/[/\\]/).filter(Boolean).at(-1) ?? path;
 
-  return createPortal(
-    <dialog ref={dialog} className="library-management__dialog" aria-labelledby={titleId} aria-describedby={descriptionId}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}>
-      <form onSubmit={(event) => {
-        event.preventDefault();
-        if (path) void run("import", () => onImport(path));
-      }}>
-        <header className="library-management__dialog-header">
-          <h2 id={titleId}>{t("libraryManagementImport")}</h2>
-          <button type="button" className="library-management__dialog-close" aria-label={t("close")}
-            aria-disabled={busy || undefined} onClick={close}>
-            <Icon name="close" size={14} />
-          </button>
-        </header>
-        <div className="library-management__dialog-body">
-          <div ref={dropZone} className="library-management__drop-zone" data-drag-over={dragOver} data-selected={path !== undefined}>
-            <span className="library-management__drop-icon"><Icon name={path ? "archive" : "catalog"} size={24} /></span>
-            <div className="library-management__drop-content">
-              <div aria-live="polite">
-                <p className="library-management__drop-title" title={path}>
-                  {path ? fileName : t("libraryManagementDropPrompt")}
-                </p>
-                <p id={descriptionId} className="library-management__drop-description">
-                  {importing ? t("libraryManagementInstalling")
-                    : path ? t("libraryManagementSourceReady") : t("libraryManagementDropDescription")}
-                </p>
-              </div>
-              <div className="library-management__source-actions">
-                <button type="button" className="ui-field library-management__button" aria-disabled={busy || undefined}
-                  onClick={() => pick("directory")}>
-                  <Icon name="catalog" />{t("libraryManagementChoosePackage")}
-                </button>
-                <button type="button" className="ui-field library-management__button" aria-disabled={busy || undefined}
-                  onClick={() => pick("zip")}>
-                  <Icon name="archive" />{t("libraryManagementChooseZip")}
-                </button>
-              </div>
-            </div>
+  return (
+    <FormDialog wide title={t("libraryManagementImport")} descriptionId={descriptionId} busy={busy}
+      submitting={importing} submitDisabled={!path} submitLabel={t("libraryManagementImportConfirm")}
+      onClose={close} onSubmit={() => { if (path) void run("import", () => onImport(path)); }}>
+      <div ref={dropZone} className="library-management__drop-zone" data-drag-over={dragOver} data-selected={path !== undefined}>
+        <span className="library-management__drop-icon"><Icon name={path ? "archive" : "catalog"} size={24} /></span>
+        <div className="library-management__drop-content">
+          <div aria-live="polite">
+            <p className="library-management__drop-title" title={path}>
+              {path ? fileName : t("libraryManagementDropPrompt")}
+            </p>
+            <p id={descriptionId} className="library-management__drop-description">
+              {importing ? t("libraryManagementInstalling")
+                : path ? t("libraryManagementSourceReady") : t("libraryManagementDropDescription")}
+            </p>
           </div>
-          {error && (
-            <div className="library-management__dialog-error" data-retrying={importing}>
-              <p role={importing ? undefined : "alert"}>{t(error.title)}</p>
-              {error.detail && <ErrorDetails detail={error.detail} />}
-            </div>
-          )}
+          <div className="library-management__source-actions">
+            <button type="button" className="ui-field library-management__button" aria-disabled={busy || undefined}
+              onClick={() => pick("directory")}>
+              <Icon name="catalog" />{t("libraryManagementChoosePackage")}
+            </button>
+            <button type="button" className="ui-field library-management__button" aria-disabled={busy || undefined}
+              onClick={() => pick("zip")}>
+              <Icon name="archive" />{t("libraryManagementChooseZip")}
+            </button>
+          </div>
         </div>
-        <footer className="library-management__dialog-footer">
-          <button type="button" className="ui-field library-management__button" data-variant="quiet"
-            aria-disabled={busy || undefined} onClick={close}>{t("libraryManagementCancel")}</button>
-          <button type="submit" className="ui-field library-management__button" data-variant="primary"
-            disabled={!path} aria-disabled={busy || undefined} aria-busy={importing || undefined}>
-            {t("libraryManagementImportConfirm")}
-          </button>
-        </footer>
-      </form>
-    </dialog>,
-    document.body,
+      </div>
+      {error && (
+        <div className="library-management__dialog-error" data-retrying={importing}>
+          <p role={importing ? undefined : "alert"}>{t(error.title)}</p>
+          {error.detail && <ErrorDetails detail={error.detail} />}
+        </div>
+      )}
+    </FormDialog>
   );
 }
