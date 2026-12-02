@@ -20,6 +20,7 @@ import { useTabDrag, type TabHitTest } from "./useTabDrag";
 import { workspaceViews, type WorkspaceView } from "./views";
 import { WorkspaceNavigator } from "./WorkspaceNavigator";
 import "./workbench.css";
+import "./pane-tabs.css";
 
 const workspaceProviders = workspaceSections.flatMap(({ Provider }) => Provider ? [Provider] : []);
 
@@ -98,9 +99,8 @@ function PanePanelHost({ pane, active, children }: { pane: PaneId; active: boole
   return <PanelHost parentId={`workbench-${pane}`} className="workbench-panel-host" ref={host}>{children}</PanelHost>;
 }
 
-function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTabMenu }: {
+function PaneToolbar({ frame, number, targets, dispatch, drag, onOpenTabMenu }: {
   frame: PaneFrame;
-  focused: boolean;
   number: number;
   targets: ReadonlyMap<string, WorkspaceTarget>;
   dispatch: Dispatch<LayoutAction>;
@@ -205,11 +205,11 @@ function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTa
   }, [group, dispatch, onOpenTabMenu]);
 
   return (
-    <div className="pane-toolbar scrollbar-host" data-tablist-pane={pane} data-focused={focused}
+    <div className="pane-toolbar scrollbar-host" data-tablist-pane={pane}
       data-scrollbar-placement="outside"
       onPointerDown={() => dispatch({ type: "focus", pane })}
       onFocusCapture={() => dispatch({ type: "focus", pane })}>
-      <div ref={list} id={listId} className="pane-tabs" role="tablist" data-tab-scrollport
+      <div ref={list} id={listId} className="pane-tabs pane-tab-strip" role="tablist" data-tab-scrollport
         data-drop-end={destination?.anchor === null} aria-label={label}>
         <div ref={row} className="pane-tab-row" role="presentation">
           {group.tabs.map((id) => {
@@ -223,7 +223,7 @@ function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTa
               ? destination.after ? "after" : "before"
               : undefined;
             return (
-              <div key={id} className="workbench-tab" role="presentation" data-selected={selected}
+              <div key={id} className="workbench-tab pane-tab" role="presentation" data-selected={selected}
                 data-tab-view={id} data-dragged={drag.draggedTabId === id} data-drop-edge={dropEdge}
                 onContextMenu={(event) => {
                   event.preventDefault();
@@ -406,9 +406,9 @@ export function Workbench() {
           onPointerMove={drag.track} onPointerUp={drag.finish} onPointerCancel={drag.cancel}
           onLostPointerCapture={drag.cancel}>
           {frames.map((frame, index) => (
-            <div key={frame.pane.id} id={`workbench-${frame.pane.id}`} className="workbench-pane"
+            <div key={frame.pane.id} id={`workbench-${frame.pane.id}`} className="workbench-pane" data-pane-focused={layout.focused === frame.pane.id}
               style={position(frame.bounds, size)}>
-              <PaneToolbar frame={frame} number={index + 1} focused={layout.focused === frame.pane.id}
+              <PaneToolbar frame={frame} number={index + 1}
                 targets={layout.targets} dispatch={dispatch} drag={drag} onOpenTabMenu={setTabMenu} />
             </div>
           ))}

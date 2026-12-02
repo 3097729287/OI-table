@@ -9,6 +9,7 @@ import { collectWorkspaceFrames, paneMeetsMinimumSize, previewBounds, workspaceR
 import { createProblemWorkspaceLayout, type ProblemWorkspaceTabId } from "./problemWorkspaceLayout";
 import { useTabDrag, type TabHitTest } from "../../workspace/useTabDrag";
 import "./problem-workspace.css";
+import "../../workspace/pane-tabs.css";
 
 export type { ProblemWorkspaceTabId } from "./problemWorkspaceLayout";
 
@@ -72,7 +73,7 @@ function WorkspaceTabs({ id, pane, label, dropEnd, onSelectTab, children }: {
 
   return (
     <div className="problem-workspace__tabrail scrollbar-host" data-scrollbar-placement="outside">
-      <div ref={viewport} id={id} className="problem-workspace__tabs" role="tablist"
+      <div ref={viewport} id={id} className="problem-workspace__tabs pane-tab-strip" role="tablist"
         data-problem-tablist={pane} aria-label={label} data-drop-end={dropEnd}>
         {children}
       </div>
@@ -185,8 +186,11 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
       onPointerMove={drag.track} onPointerUp={drag.finish} onPointerCancel={drag.cancel} onLostPointerCapture={drag.cancel}>
       {frames.map(({ pane, bounds }, index) => {
         const target = placed?.pane === pane.id ? placed : undefined;
+        const focusPane = () => { if (docking) dispatch({ type: "focus", pane: pane.id }); };
         return (
-          <section key={pane.id} className="problem-workspace__pane" style={split ? position(bounds) : undefined}>
+          <section key={pane.id} className="problem-workspace__pane" style={split ? position(bounds) : undefined}
+            data-pane-focused={!docking || layout.focused === pane.id}
+            onFocusCapture={focusPane} onPointerDown={focusPane}>
             <div className="problem-workspace__bar">
               <WorkspaceTabs id={stripId(pane.id)} pane={pane.id}
                 label={frames.length > 1 ? `${labels.tabs} ${index + 1}` : labels.tabs}
@@ -197,7 +201,7 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
                   const selected = tab === pane.active;
                   const edge = target?.anchor === tab && tab !== drag.draggedTabId
                     ? target.after ? "after" : "before" : undefined;
-                  return <button key={tab} id={tabId(tab)} className="problem-workspace__tab" type="button" role="tab"
+                  return <button key={tab} id={tabId(tab)} className="problem-workspace__tab pane-tab" type="button" role="tab"
                     data-problem-tab={tab} data-dragged={drag.draggedTabId === tab} data-drop-edge={edge}
                     aria-selected={selected} aria-controls={panelId(tab)} tabIndex={selected ? 0 : -1}
                     title={item.label} onClick={() => select(tab)} onPointerDown={(event) => drag.start(event, pane.id, tab)}>{item.label}</button>;
@@ -205,9 +209,7 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
               </WorkspaceTabs>
               {index === 0 && actions && <div className="problem-workspace__actions">{actions}</div>}
             </div>
-            <div id={bodyId(pane.id)} className="problem-workspace__body" data-problem-drop-body={pane.id}
-              onFocusCapture={() => { if (docking) dispatch({ type: "focus", pane: pane.id }); }}
-              onPointerDown={() => { if (docking) dispatch({ type: "focus", pane: pane.id }); }} />
+            <div id={bodyId(pane.id)} className="problem-workspace__body" data-problem-drop-body={pane.id} />
           </section>
         );
       })}

@@ -27,7 +27,6 @@
   --workspace-rail-glow: color-mix(in srgb, var(--workbench-accent) 62%, transparent);
   --workspace-rail-selected-background: color-mix(in srgb, var(--workbench-accent) 11%, var(--navigation-background));
   --tab-close-hover-background: color-mix(in srgb, currentColor 20%, transparent);
-  --tab-drop-end-background: color-mix(in srgb, var(--workbench-accent) 12%, var(--navigation-background));
   --split-preview-background: color-mix(in srgb, var(--accent-color) 14%, transparent);
   --problem-toolbar-background: color-mix(in srgb, var(--sidebar-background) 62%, var(--window-background));
 
