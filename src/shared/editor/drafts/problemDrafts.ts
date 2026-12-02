@@ -1,6 +1,6 @@
 import type { ChangeSet } from "@codemirror/state";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { CodeLanguage } from "../codeLanguages";
+import type { CodeLanguage } from "../../codeLanguages";
 
 export interface ProblemDraft {
   language?: CodeLanguage;

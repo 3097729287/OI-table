@@ -1,14 +1,15 @@
-import type { ChangeDesc, ChangeSet, Text } from "@codemirror/state";
+import type { ChangeSet, Text } from "@codemirror/state";
+import { mapBreakpointLines, normalizeBreakpointLines, sameBreakpointLines } from "./breakpoints";
 import { invoke } from "@tauri-apps/api/core";
-import type { CodeLanguage } from "../codeLanguages";
+import type { CodeLanguage } from "../../codeLanguages";
 import {
   flushAllProblemDrafts, flushProblemDraft, loadProblemDraft, problemDraftSaveStatus, queueProblemDraft, subscribeToProblemDraft,
   type DraftOperation,
 } from "./problemDrafts";
+import { openExternalEdit, type ExternalPhase } from "./externalEditor";
 
 type DraftDocument = { readonly doc: Text; readonly breakpoints: readonly number[] };
 type LoadedDraft = { documents: Record<CodeLanguage, DraftDocument>; createChanges: typeof ChangeSet.of };
-type ExternalPhase = "opening" | "active" | "closing" | "missing" | "tooLarge" | "openFailed" | "syncFailed" | "closeFailed";
 type ExternalStatus = { language: CodeLanguage; phase: ExternalPhase };
 type ExternalChange = { language: CodeLanguage; changes: ChangeSet; document: DraftDocument };
 type DraftListener = (change?: ExternalChange) => void;
@@ -36,26 +37,6 @@ export async function prepareDraftsForClose(): Promise<"ready" | "external" | "s
   } finally {
     if (!ready) windowClosing = false;
   }
-}
-
-function normalizeBreakpointLines(lines: readonly number[], lineCount: number) {
-  return [...new Set(lines.filter((line) => Number.isInteger(line) && line >= 1 && line <= lineCount))]
-    .sort((left, right) => left - right);
-}
-
-export function sameBreakpointLines(left: readonly number[], right: readonly number[]) {
-  return left.length === right.length && left.every((line, index) => line === right[index]);
-}
-
-export function mapBreakpointLines(lines: readonly number[], before: Text, after: Text, changes: ChangeDesc) {
-  return normalizeBreakpointLines(lines.flatMap((number) => {
-    const { from, to } = before.line(number);
-    // Drop a deleted line with its newline. Otherwise follow its original start through edits.
-    const start = number < before.lines ? from : from - 1;
-    const end = Math.min(to + 1, before.length);
-    if (start >= 0 && changes.mapPos(start, -1) === changes.mapPos(end, 1)) return [];
-    return [after.lineAt(changes.mapPos(from, 1)).number];
-  }), after.lines);
 }
 
 function breakpointKey(problemId: string) { return `oi-table.problem-breakpoints.${problemId}`; }
@@ -89,71 +70,6 @@ function externalChange(before: string, after: string) {
     end += 1;
   }
   return { from, to, insert: after.slice(from, end) };
-}
-
-function openExternalEdit(language: CodeLanguage, source: string, apply: (source: string, forceApply: boolean) => boolean,
-  publish: (phase?: ExternalPhase, finished?: boolean) => void) {
-  let pending: string | undefined;
-  let timer: number | undefined;
-  let reading: Promise<boolean> | undefined;
-  let closing: Promise<boolean> | undefined;
-
-  const opened = invoke<string>("open_external_editor", { language, source }).then((id) => {
-    if (!closing) {
-      publish("active");
-      timer = window.setInterval(poll, 350);
-      window.addEventListener("focus", poll);
-      poll();
-    }
-    return id;
-  }, (error: unknown) => {
-    if (!closing) publish(error === "external_editor_vscode_missing" ? "missing"
-      : error === "external_editor_source_too_large" ? "tooLarge" : "openFailed", true);
-    return undefined;
-  });
-
-  async function read(finish: boolean, forceApply: boolean) {
-    const sessionId = await opened;
-    if (sessionId === undefined) return true;
-    try {
-      pending = await invoke<string | null>("read_external_editor", { sessionId, finish }) ?? pending;
-      const synchronized = pending === undefined || apply(pending, forceApply);
-      if (synchronized) pending = undefined;
-      if (!closing) publish("active");
-      return synchronized;
-    } catch {
-      if (!closing) publish("syncFailed");
-      return false;
-    }
-  }
-
-  function enqueueRead(finish = false, forceApply = finish) {
-    // Explicit requests read again after any already-started poll.
-    const next = Promise.resolve(reading).then(() => read(finish, forceApply));
-    reading = next;
-    void next.then(() => { if (reading === next) reading = undefined; });
-    return next;
-  }
-
-  function poll() {
-    if (!closing && !reading) void enqueueRead();
-  }
-
-  return {
-    language,
-    refresh: (forceApply = false) => closing ?? enqueueRead(false, forceApply),
-    close() {
-      if (closing) return closing;
-      window.clearInterval(timer);
-      window.removeEventListener("focus", poll);
-      closing = enqueueRead(true).then((saved) => {
-        publish(saved ? undefined : "closeFailed", true);
-        return saved;
-      });
-      publish("closing");
-      return closing;
-    },
-  };
 }
 
 export class ProblemDraftSession {

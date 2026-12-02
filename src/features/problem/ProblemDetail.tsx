@@ -8,7 +8,7 @@ import { DelayedLoadingMessage, StatusMessage } from "../../shared/StatusMessage
 import type { ProblemMarkdownSampleActions } from "../../shared/ui/MarkdownViewer";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
 import { Select } from "../../shared/ui/Select";
-import { ProblemDraftSession } from "../../shared/ui/problemDraftSession";
+import { ProblemDraftSession } from "../../shared/editor/drafts/problemDraftSession";
 import { useProblemExecution } from "./useProblemExecution";
 import { CodeEditor, MarkdownViewer, PlainTextEditor } from "./problemComponents";
 import { ProblemFavoriteAction } from "./ProblemFavoriteAction";

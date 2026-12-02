@@ -8,7 +8,7 @@ import { useSettings } from "../shared/settings";
 import { locale, t } from "../i18n";
 import { useLanguagePreference } from "../i18n/languagePreference";
 import { StatusMessage } from "../shared/StatusMessage";
-import { checkpointProblemDrafts, isDraftWorkspaceClosing, prepareDraftsForClose } from "../shared/ui/problemDraftSession";
+import { checkpointProblemDrafts, isDraftWorkspaceClosing, prepareDraftsForClose } from "../shared/editor/drafts/problemDraftSession";
 import { WorkspaceSidebar } from "../workspace/sidebar";
 import { applyMainWindowOptions, currentWindow, isMainWindow } from "./routes";
 import { TitleBar } from "./TitleBar";

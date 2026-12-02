@@ -21,7 +21,7 @@ import { breakpointLines, codeEditorBreakpointGutter, codeEditorDebugReadOnly, d
   setBreakpointLines, setDebugLine } from "./codeEditorDebug";
 import { closeEditorSearch } from "./codeEditorSearch";
 import { CodeEditorSurface, codeEditorContent, codeEditorDefaultKeymap, codeEditorSurfaceExtensions } from "./CodeEditorSurface";
-import type { ProblemDraftSession } from "./problemDraftSession";
+import type { ProblemDraftSession } from "../editor/drafts/problemDraftSession";
 import { Select } from "./Select";
 
 const editorExtensions = [

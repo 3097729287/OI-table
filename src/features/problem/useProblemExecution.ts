@@ -1,7 +1,7 @@
 import { useCallback, useContext, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../../i18n";
 import type { CodeLanguage } from "../../shared/codeLanguages";
-import { isDraftWorkspaceClosing, type ProblemDraftSession } from "../../shared/ui/problemDraftSession";
+import { isDraftWorkspaceClosing, type ProblemDraftSession } from "../../shared/editor/drafts/problemDraftSession";
 import { isDebugActive, ProblemDebugContext } from "./localDebug";
 import { runEditorCode, type ProblemRunResult } from "./localRun";
 import type { ProblemWorkspaceTabId } from "./problemWorkspaceLayout";

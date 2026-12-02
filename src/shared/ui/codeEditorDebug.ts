@@ -1,7 +1,7 @@
 import { EditorState, RangeSet, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, EditorView, GutterMarker, lineNumberMarkers, lineNumbers, ViewPlugin } from "@codemirror/view";
 import { formatShortcut, registerShortcutScope } from "../keybindings";
-import { mapBreakpointLines, sameBreakpointLines } from "./problemDraftSession";
+import { mapBreakpointLines, sameBreakpointLines } from "../editor/drafts/breakpoints";
 
 export const setBreakpointLines = StateEffect.define<readonly number[]>();
 export const setDebugLine = StateEffect.define<number | undefined>();
