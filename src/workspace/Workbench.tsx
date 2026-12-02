@@ -16,7 +16,7 @@ import { PaneSeparator } from "./PaneSeparator";
 import { WorkspaceSidebar } from "./sidebar";
 import { workspaceSections } from "./sidebarMenu";
 import { useSidebarResize } from "./useSidebarResize";
-import { useTabDrag } from "./useTabDrag";
+import { useTabDrag, type TabHitTest } from "./useTabDrag";
 import { workspaceViews, type WorkspaceView } from "./views";
 import { WorkspaceNavigator } from "./WorkspaceNavigator";
 import "./workbench.css";
@@ -25,10 +25,23 @@ const workspaceProviders = workspaceSections.flatMap(({ Provider }) => Provider 
 
 interface TabMenuAnchor {
   pane: PaneId;
-  view: string;
+  tabId: string;
   x: number;
   y: number;
 }
+
+const hitWorkbenchTab: TabHitTest = (container, { clientX, clientY }) => {
+  const target = container.ownerDocument.elementFromPoint(clientX, clientY);
+  const region = target?.closest<HTMLElement>("[data-tablist-pane], [data-drop-pane]");
+  if (!target || !region || !container.contains(region)) return null;
+  const strip = region.dataset.tablistPane !== undefined;
+  const tab = strip ? target.closest<HTMLElement>("[data-tab-view]") : null;
+  return {
+    region, strip, pane: (region.dataset.tablistPane ?? region.dataset.dropPane) as PaneId,
+    viewport: strip ? region.querySelector<HTMLElement>("[data-tab-scrollport]") : null,
+    tab, anchor: tab?.dataset.tabView,
+  };
+};
 
 function position(bounds: PaneBounds, size: PaneSize) {
   return {
@@ -41,8 +54,8 @@ function position(bounds: PaneBounds, size: PaneSize) {
   } as CSSProperties;
 }
 
-function tabLabel(view: string) {
-  return document.getElementById(`workbench-tab-${view}`);
+function tabLabel(tabId: string) {
+  return document.getElementById(`workbench-tab-${tabId}`);
 }
 
 function revealTabInStrip(strip: HTMLElement, tab: HTMLElement) {
@@ -55,8 +68,8 @@ function revealTabInStrip(strip: HTMLElement, tab: HTMLElement) {
   }
 }
 
-function revealTab(view: string) {
-  const tab = tabLabel(view)?.closest<HTMLElement>(".workbench-tab");
+function revealTab(tabId: string) {
+  const tab = tabLabel(tabId)?.closest<HTMLElement>(".workbench-tab");
   const strip = tab?.closest<HTMLElement>(".pane-tabs");
   if (tab && strip) revealTabInStrip(strip, tab);
 }
@@ -173,14 +186,14 @@ function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTa
     tabOffsets.current = next;
   }, [group.tabs]);
 
-  function closeTab(view: string) {
-    const tab = tabLabel(view)?.parentElement;
-    if (group.active === view || tab?.contains(document.activeElement)) {
-      const next = closePaneTabs(group, view)?.active;
+  function closeTab(tabId: string) {
+    const tab = tabLabel(tabId)?.parentElement;
+    if (group.active === tabId || tab?.contains(document.activeElement)) {
+      const next = closePaneTabs(group, tabId)?.active;
       if (next !== undefined) tabLabel(next)?.focus({ preventScroll: true });
     }
 
-    dispatch({ type: "close", pane, view });
+    dispatch({ type: "close", pane, tabId });
   }
 
   useLayoutEffect(() => {
@@ -188,17 +201,17 @@ function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTa
     if (!strip) return;
     return registerTabCommands(strip, {
       select(tab) {
-        const view = tab.parentElement?.dataset.tabView;
-        if (view === undefined) return;
-        dispatch({ type: "select", pane, view });
+        const tabId = tab.parentElement?.dataset.tabView;
+        if (tabId === undefined) return;
+        dispatch({ type: "select", pane, tabId });
         tab.focus({ preventScroll: true });
-        revealTab(view);
+        revealTab(tabId);
       },
       openMenu(tab) {
-        const view = tab.parentElement?.dataset.tabView;
-        if (view === undefined) return;
+        const tabId = tab.parentElement?.dataset.tabView;
+        if (tabId === undefined) return;
         const { left, bottom } = tab.getBoundingClientRect();
-        onOpenTabMenu({ pane, view, x: left, y: bottom });
+        onOpenTabMenu({ pane, tabId, x: left, y: bottom });
       },
     });
   }, [group, dispatch, onOpenTabMenu]);
@@ -218,16 +231,16 @@ function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTa
             const { title, icon } = tabDetails(view, target);
             const closeLabel = t("closeView", { title });
             const selected = group.active === id;
-            const dropEdge = destination?.anchor === id && drag.draggedView !== id
+            const dropEdge = destination?.anchor === id && drag.draggedTabId !== id
               ? destination.after ? "after" : "before"
               : undefined;
             return (
               <div key={id} className="workbench-tab" role="presentation" data-selected={selected}
-                data-tab-view={id} data-dragged={drag.draggedView === id} data-drop-edge={dropEdge}
+                data-tab-view={id} data-dragged={drag.draggedTabId === id} data-drop-edge={dropEdge}
                 onContextMenu={(event) => {
                   event.preventDefault();
-                  if (drag.draggedView !== undefined) return;
-                  onOpenTabMenu({ pane, view: id, x: event.clientX, y: event.clientY });
+                  if (drag.draggedTabId !== undefined) return;
+                  onOpenTabMenu({ pane, tabId: id, x: event.clientX, y: event.clientY });
                 }}
                 onMouseDown={(event) => {
                   if (event.button === 1) event.preventDefault();
@@ -241,7 +254,7 @@ function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTa
                   title={title} aria-label={title}
                   aria-haspopup="menu"
                   aria-controls={`workbench-panel-${id}`} aria-selected={selected} tabIndex={selected ? 0 : -1}
-                  onClick={() => dispatch({ type: "select", pane, view: id })}
+                  onClick={() => dispatch({ type: "select", pane, tabId: id })}
                   onPointerDown={(event) => drag.start(event, pane, id)}>
                   <Icon name={icon} size={14} />
                   <span className="workbench-tab__title">{title}</span>
@@ -289,15 +302,15 @@ export function Workbench() {
   }, [hasPanes]);
 
   useLayoutEffect(() => {
-    const view = movedTabToFocus.current;
-    if (!view) return;
+    const tabId = movedTabToFocus.current;
+    if (!tabId) return;
     movedTabToFocus.current = undefined;
-    tabLabel(view)?.focus({ preventScroll: true });
+    tabLabel(tabId)?.focus({ preventScroll: true });
   }, [layout.root]);
 
   function dispatchDrag(action: LayoutAction) {
     if ((action.type === "split" || (action.type === "place" && action.from !== action.destination.pane)) &&
-      document.activeElement === tabLabel(action.view)) movedTabToFocus.current = action.view;
+      document.activeElement === tabLabel(action.tabId)) movedTabToFocus.current = action.tabId;
     dispatch(action);
   }
 
@@ -309,7 +322,7 @@ export function Workbench() {
   const activeTarget = focusedPane && layout.targets.get(focusedPane.active);
   const previewSplit = useCallback((action: Extract<LayoutAction, { type: "split" }>, bounds: PaneBounds) =>
     previewBounds(layout, action, size, bounds), [layout, size]);
-  const drag = useTabDrag(dispatchDrag, frameByPane, previewSplit);
+  const drag = useTabDrag(dispatchDrag, frameByPane, previewSplit, hitWorkbenchTab);
   const destination = drag.destination;
   const dockPreview = destination?.type === "split" ? destination.bounds
     : destination?.type === "content" ? frameByPane.get(destination.pane)?.bounds : undefined;
@@ -327,7 +340,7 @@ export function Workbench() {
     if (!view) return;
     const id = workspaceTabId(target, view.singleton);
     revealTab(id);
-    dispatch({ type: "select", view: id });
+    dispatch({ type: "select", tabId: id });
   }
 
   function openTarget(target: WorkspaceTarget) {
@@ -335,11 +348,11 @@ export function Workbench() {
     if (!view) return;
     const id = workspaceTabId(target, view.singleton);
     revealTab(id);
-    dispatch({ type: "open", view: id, target });
+    dispatch({ type: "open", tabId: id, target });
   }
 
   function dismissTabMenu(restoreFocus: boolean) {
-    if (restoreFocus && tabMenu) tabLabel(tabMenu.view)?.focus({ preventScroll: true });
+    if (restoreFocus && tabMenu) tabLabel(tabMenu.tabId)?.focus({ preventScroll: true });
     setTabMenu(null);
   }
 
@@ -350,16 +363,16 @@ export function Workbench() {
       return () => {
         const fallback = frames.find(({ pane }) => pane.id !== group.id && pane.id === layout.focused)
           ?? frames.find(({ pane }) => pane.id !== group.id);
-        const view = next?.active ?? fallback?.pane.active;
-        if (view !== undefined) {
-          tabLabel(view)?.focus({ preventScroll: true });
+        const tabId = next?.active ?? fallback?.pane.active;
+        if (tabId !== undefined) {
+          tabLabel(tabId)?.focus({ preventScroll: true });
         } else {
           const rail = sidebarResize.workbench.current?.querySelector(".workspace-rail nav");
           const button = rail?.querySelector<HTMLButtonElement>("[aria-pressed=true]")
             ?? rail?.querySelector<HTMLButtonElement>("button");
           button?.focus({ preventScroll: true });
         }
-        dispatch({ type: "close", pane: group.id, view: tab, scope });
+        dispatch({ type: "close", pane: group.id, tabId: tab, scope });
       };
     }
     return {
@@ -395,7 +408,7 @@ export function Workbench() {
       {layout.root ? (
         <div ref={canvas} className="workbench-panes"
           data-single-pane={layout.root.kind === "pane"}
-          data-tab-dragging={drag.draggedView !== undefined}
+          data-tab-dragging={drag.draggedTabId !== undefined}
           onPointerDownCapture={drag.onPointerDownCapture} onClickCapture={drag.onClickCapture}
           onPointerMove={drag.track} onPointerUp={drag.finish} onPointerCancel={drag.cancel}
           onLostPointerCapture={drag.cancel}>
@@ -436,10 +449,10 @@ export function Workbench() {
       ) : (
         <div className="workbench-empty-mark" aria-hidden="true" />
       )}
-      {tabMenu && tabMenuPane?.tabs.includes(tabMenu.view) && (
-        <ContextMenu key={`${tabMenu.pane}:${tabMenu.view}`} x={tabMenu.x} y={tabMenu.y}
+      {tabMenu && tabMenuPane?.tabs.includes(tabMenu.tabId) && (
+        <ContextMenu key={`${tabMenu.pane}:${tabMenu.tabId}`} x={tabMenu.x} y={tabMenu.y}
           label={t("tabActions")} onDismiss={dismissTabMenu}
-          items={tabCommands(tabMenuPane, tabMenu.view)} />
+          items={tabCommands(tabMenuPane, tabMenu.tabId)} />
       )}
     </main>
   );

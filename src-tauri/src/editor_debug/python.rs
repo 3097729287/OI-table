@@ -3,7 +3,7 @@ use std::{fs, path::Path, time::Instant};
 use serde::de::DeserializeOwned;
 use serde_json::{json, Value};
 
-use crate::editor_run::find_python;
+use crate::editor::toolchain::find_python;
 
 use super::{
     hidden_command, ActiveDebug, DebugAction, DebugError, DebugFrameVariables, DebugLocation,

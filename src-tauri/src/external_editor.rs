@@ -13,7 +13,7 @@ use tauri::{AppHandle, Manager};
 use std::env;
 
 use crate::{
-    editor_run::{find_program, hidden_command, EditorLanguage},
+    editor::{process::hidden_command, toolchain::find_program, EditorLanguage},
     problem_drafts::MAX_DRAFT_BYTES,
 };
 

@@ -14,7 +14,10 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use crate::editor_run::{hidden_command, stop_child, EditorLanguage};
+use crate::editor::{
+    process::{hidden_command, stop_child},
+    EditorLanguage,
+};
 
 mod cpp;
 mod python;
@@ -883,7 +886,7 @@ fn compile_cpp(compiler: &Path, root: &Path, binary: &str, active: &ActiveDebug)
 
 #[cfg(test)]
 mod tests {
-    use crate::editor_run::{find_cpp, find_program, find_python};
+    use crate::editor::toolchain::{find_cpp, find_program, find_python};
 
     use super::*;
 

@@ -130,161 +130,6 @@ struct MarkdownFiles {
     remaining_bytes: usize,
 }
 
-pub(super) struct PackageLayout {
-    package_count: usize,
-    locations: Vec<Option<PackageFileLocation>>,
-}
-
-#[derive(Clone, Copy)]
-pub(super) struct PackageFileLocation {
-    pub(super) package: usize,
-    pub(super) start: usize,
-}
-
-impl PackageLayout {
-    pub(super) fn package_count(&self) -> usize {
-        self.package_count
-    }
-
-    pub(super) fn locations(&self) -> &[Option<PackageFileLocation>] {
-        &self.locations
-    }
-}
-
-pub(super) fn locate_package_files<'a>(
-    paths: impl Iterator<Item = &'a str>,
-) -> Result<PackageLayout> {
-    let mut sorted = Vec::new();
-    for (index, path) in paths.enumerate() {
-        if index == MAX_IMPORT_FILES {
-            return Err(import_too_large());
-        }
-        validate_path(path)?;
-        sorted.push((path.to_lowercase(), index, path));
-    }
-    sorted.sort_unstable();
-    for pair in sorted.windows(2) {
-        if pair[0].0 == pair[1].0 {
-            return Err(LibraryError::invalid(format!(
-                "Duplicate package path {}",
-                pair[1].2
-            )));
-        }
-    }
-    for (normalized, _, path) in &sorted {
-        let prefix = format!("{normalized}/");
-        let start = sorted.partition_point(|(candidate, _, _)| candidate < &prefix);
-        if sorted
-            .get(start)
-            .is_some_and(|(candidate, _, _)| candidate.starts_with(&prefix))
-        {
-            return Err(LibraryError::invalid(format!(
-                "Package path {path} is both a file and a directory"
-            )));
-        }
-    }
-
-    // A manifest at the selected root retains the strict single-package layout.
-    if sorted.iter().any(|&(_, _, path)| path == MANIFEST_PATH) {
-        return Ok(PackageLayout {
-            package_count: 1,
-            locations: vec![
-                Some(PackageFileLocation {
-                    package: 0,
-                    start: 0
-                });
-                sorted.len()
-            ],
-        });
-    }
-
-    let mut locations = vec![None; sorted.len()];
-    let mut package_count = 0;
-    let mut previous_end = 0;
-    for (normalized, _, path) in &sorted {
-        let Some((parent, name)) = path.rsplit_once('/') else {
-            continue;
-        };
-        if name != MANIFEST_PATH {
-            continue;
-        }
-        let root = &path[..parent.len() + 1];
-        let normalized_root = &normalized[..normalized.len() - MANIFEST_PATH.len()];
-        let start =
-            sorted.partition_point(|(candidate, _, _)| candidate.as_str() < normalized_root);
-        if start < previous_end {
-            return Err(LibraryError::invalid(format!(
-                "Problem library package roots overlap at {path}"
-            )));
-        }
-        previous_end = start;
-        for (candidate, index, path) in &sorted[start..] {
-            if !candidate.starts_with(normalized_root) {
-                break;
-            }
-            if !path.starts_with(root) {
-                return Err(LibraryError::invalid(format!(
-                    "Package path {path} does not match the case of its package root {root}"
-                )));
-            }
-            locations[*index] = Some(PackageFileLocation {
-                package: package_count,
-                start: root.len(),
-            });
-            previous_end += 1;
-        }
-        package_count += 1;
-    }
-    if package_count == 0 {
-        return Err(LibraryError::new(
-            "missing_manifest",
-            "The selected import does not contain manifest.json",
-        ));
-    }
-    Ok(PackageLayout {
-        package_count,
-        locations,
-    })
-}
-
-pub(super) fn read_packages(files: Vec<PackageFile>) -> Result<Vec<Package>> {
-    let mut remaining_bytes = MAX_IMPORT_BYTES;
-    for file in &files {
-        remaining_bytes = remaining_bytes
-            .checked_sub(file.path.len().saturating_add(file.text.len()))
-            .ok_or_else(import_too_large)?;
-    }
-    let layout = locate_package_files(files.iter().map(|file| file.path.as_str()))?;
-    let mut groups: Vec<Vec<_>> = (0..layout.package_count()).map(|_| Vec::new()).collect();
-    for (mut file, location) in files.into_iter().zip(layout.locations) {
-        if let Some(location) = location {
-            file.path.drain(..location.start);
-            groups[location.package].push(file);
-        }
-    }
-
-    let mut ids = HashSet::new();
-    let mut packages = Vec::with_capacity(groups.len());
-    for group in groups {
-        let package = read_package(group)?;
-        if !ids.insert(package.library_id.clone()) {
-            return Err(LibraryError::invalid(format!(
-                "Duplicate library ID {}",
-                package.library_id
-            )));
-        }
-        packages.push(package);
-    }
-    Ok(packages)
-}
-
-pub(super) fn import_too_large() -> LibraryError {
-    LibraryError::new(
-        "package_too_large",
-        "The import exceeds 128 MiB or 131072 files",
-    )
-}
-
 pub(super) fn read_package(files: Vec<PackageFile>) -> Result<Package> {
     let (mut manifest, mut markdown) = read_files(files)?;
     if manifest.format_version != 1 {
@@ -700,6 +545,10 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::*;
+
+    fn read_packages(files: Vec<PackageFile>) -> Result<Vec<Package>> {
+        super::super::import::load_packages(files, |file| &file.path, |file, _| Ok(file.text))
+    }
 
     fn manifest() -> Value {
         json!({

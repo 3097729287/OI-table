@@ -78,12 +78,12 @@ export interface SplitFrame {
 }
 
 export type LayoutAction =
-  | { type: "open"; view: string; target: WorkspaceTarget }
-  | { type: "select"; pane?: PaneId; view: string }
+  | { type: "open"; tabId: string; target: WorkspaceTarget }
+  | { type: "select"; pane?: PaneId; tabId: string }
   | { type: "focus"; pane: PaneId }
-  | { type: "close"; pane: PaneId; view: string; scope?: TabCloseScope }
-  | { type: "place"; from: PaneId; view: string; destination: TabDestination }
-  | { type: "split"; from: PaneId; target: PaneId; view: string; edge: SplitEdge }
+  | { type: "close"; pane: PaneId; tabId: string; scope?: TabCloseScope }
+  | { type: "place"; from: PaneId; tabId: string; destination: TabDestination }
+  | { type: "split"; from: PaneId; target: PaneId; tabId: string; edge: SplitEdge }
   | { type: "resize"; frame: SplitFrame; ratio: number };
 
 const minimumPaneSize: PaneSize = { width: 128, height: 112 };
@@ -95,8 +95,8 @@ export const initialLayout: Layout = {
   targets: new Map(),
 };
 
-function createPane(nextPaneId: number, view: string): Pane {
-  return { kind: "pane", id: `pane-${nextPaneId}`, tabs: [view], active: view };
+function createPane(nextPaneId: number, tabId: string): Pane {
+  return { kind: "pane", id: `pane-${nextPaneId}`, tabs: [tabId], active: tabId };
 }
 
 function findPane(node: PaneNode, matches: (pane: Pane) => boolean): Pane | undefined {
@@ -174,16 +174,16 @@ function resizeSplit(node: PaneNode, frame: SplitFrame, ratio: number): PaneNode
   return node;
 }
 
-export function closePaneTabs(pane: Pane, view: string, scope: TabCloseScope = "current"): Pane | null {
-  const index = pane.tabs.indexOf(view);
+export function closePaneTabs(pane: Pane, tabId: string, scope: TabCloseScope = "current"): Pane | null {
+  const index = pane.tabs.indexOf(tabId);
   if (index < 0) return pane;
 
   let tabs: string[];
   switch (scope) {
-    case "current": tabs = pane.tabs.filter((tab) => tab !== view); break;
+    case "current": tabs = pane.tabs.filter((tab) => tab !== tabId); break;
     case "left": tabs = pane.tabs.slice(index); break;
     case "right": tabs = pane.tabs.slice(0, index + 1); break;
-    case "others": tabs = [view]; break;
+    case "others": tabs = [tabId]; break;
     case "all": return null;
   }
   if (tabs.length === pane.tabs.length) return pane;
@@ -199,8 +199,8 @@ export function closePaneTabs(pane: Pane, view: string, scope: TabCloseScope = "
   return { ...pane, tabs, active };
 }
 
-function removeFromTree(root: PaneNode, source: Pane, view: string): PaneNode | null {
-  return replaceNode(root, source.id, closePaneTabs(source, view));
+function removeFromTree(root: PaneNode, source: Pane, tabId: string): PaneNode | null {
+  return replaceNode(root, source.id, closePaneTabs(source, tabId));
 }
 
 function splitDirection(edge: SplitEdge) {
@@ -286,6 +286,10 @@ export function collectWorkspaceFrames(root: PaneNode | null, size: PaneSize): {
   return { panes, splits };
 }
 
+export function paneMeetsMinimumSize({ width, height }: PaneSize) {
+  return width >= minimumPaneSize.width - 1e-6 && height >= minimumPaneSize.height - 1e-6;
+}
+
 export function previewBounds(
   layout: Layout, action: Extract<LayoutAction, { type: "split" }>, size: PaneSize, targetBounds: PaneBounds,
 ): PaneBounds | undefined {
@@ -293,8 +297,7 @@ export function previewBounds(
   if (next === layout) return;
 
   const { panes } = collectWorkspaceFrames(next.root, size);
-  const fits = panes.every(({ bounds }) => bounds.width >= minimumPaneSize.width - 1e-6 &&
-    bounds.height >= minimumPaneSize.height - 1e-6);
+  const fits = panes.every(({ bounds }) => paneMeetsMinimumSize(bounds));
   if (!fits) return;
 
   const { axis, leading } = splitDirection(action.edge);
@@ -317,12 +320,12 @@ export function workspaceReducer(layout: Layout, action: LayoutAction): Layout {
   const { root } = layout;
   if (!root) {
     if (action.type !== "open") return layout;
-    const pane = createPane(layout.nextPaneId, action.view);
+    const pane = createPane(layout.nextPaneId, action.tabId);
     return {
       root: pane,
       focused: pane.id,
       nextPaneId: layout.nextPaneId + 1,
-      targets: new Map([[action.view, action.target]]),
+      targets: new Map([[action.tabId, action.target]]),
     };
   }
 
@@ -330,13 +333,13 @@ export function workspaceReducer(layout: Layout, action: LayoutAction): Layout {
 
   switch (action.type) {
     case "open": {
-      const existing = findPane(root, (pane) => pane.tabs.includes(action.view));
+      const existing = findPane(root, (pane) => pane.tabs.includes(action.tabId));
       const pane = existing ?? paneById(layout.focused);
       if (!pane) return layout;
-      const targets = sameTarget(layout.targets.get(action.view), action.target)
+      const targets = sameTarget(layout.targets.get(action.tabId), action.target)
         ? layout.targets
-        : new Map(layout.targets).set(action.view, action.target);
-      if (pane.active === action.view) {
+        : new Map(layout.targets).set(action.tabId, action.target);
+      if (pane.active === action.tabId) {
         if (layout.focused === pane.id && targets === layout.targets) return layout;
         return { ...layout, focused: pane.id, targets };
       }
@@ -344,17 +347,17 @@ export function workspaceReducer(layout: Layout, action: LayoutAction): Layout {
       let tabs = pane.tabs;
       if (!existing) {
         tabs = [...tabs];
-        tabs.splice(tabs.indexOf(pane.active) + 1, 0, action.view);
+        tabs.splice(tabs.indexOf(pane.active) + 1, 0, action.tabId);
       }
-      const nextRoot = replaceNode(root, pane.id, { ...pane, tabs, active: action.view });
+      const nextRoot = replaceNode(root, pane.id, { ...pane, tabs, active: action.tabId });
       return { ...layout, root: nextRoot, focused: pane.id, targets };
     }
     case "select": {
-      const pane = action.pane === undefined ? findPane(root, (candidate) => candidate.tabs.includes(action.view))
+      const pane = action.pane === undefined ? findPane(root, (candidate) => candidate.tabs.includes(action.tabId))
         : paneById(action.pane);
-      if (!pane?.tabs.includes(action.view)) return layout;
-      const nextRoot = pane.active === action.view ? root
-        : replaceNode(root, pane.id, { ...pane, active: action.view });
+      if (!pane?.tabs.includes(action.tabId)) return layout;
+      const nextRoot = pane.active === action.tabId ? root
+        : replaceNode(root, pane.id, { ...pane, active: action.tabId });
       return { ...layout, root: nextRoot, focused: pane.id };
     }
     case "focus":
@@ -369,7 +372,7 @@ export function workspaceReducer(layout: Layout, action: LayoutAction): Layout {
     case "close": {
       const pane = paneById(action.pane);
       if (!pane) return layout;
-      const remaining = closePaneTabs(pane, action.view, action.scope);
+      const remaining = closePaneTabs(pane, action.tabId, action.scope);
       if (remaining === pane) return layout;
       const targets = new Map(layout.targets);
       for (const tab of pane.tabs) {
@@ -385,30 +388,30 @@ export function workspaceReducer(layout: Layout, action: LayoutAction): Layout {
       const { pane, anchor, after } = action.destination;
       const source = paneById(action.from);
       const target = paneById(pane);
-      if (!source?.tabs.includes(action.view) || !target || anchor === action.view) return layout;
+      if (!source?.tabs.includes(action.tabId) || !target || anchor === action.tabId) return layout;
 
-      const tabs = target.tabs.filter((tab) => tab !== action.view);
+      const tabs = target.tabs.filter((tab) => tab !== action.tabId);
       const index = anchor === null ? -1 : tabs.indexOf(anchor);
-      tabs.splice(index < 0 ? tabs.length : index + Number(after), 0, action.view);
+      tabs.splice(index < 0 ? tabs.length : index + Number(after), 0, action.tabId);
       if (source.id === target.id && tabs.every((tab, position) => tab === source.tabs[position])) {
         return layout;
       }
-      const active = source.id === target.id ? target.active : action.view;
+      const active = source.id === target.id ? target.active : action.tabId;
       const inserted = replaceNode(root, target.id, { ...target, tabs, active })!;
-      const nextRoot = source.id === target.id ? inserted : removeFromTree(inserted, source, action.view);
+      const nextRoot = source.id === target.id ? inserted : removeFromTree(inserted, source, action.tabId);
       return { ...layout, root: nextRoot, focused: target.id };
     }
     case "split": {
       const source = paneById(action.from);
       const target = paneById(action.target);
-      if (!source?.tabs.includes(action.view) || !target) return layout;
+      if (!source?.tabs.includes(action.tabId) || !target) return layout;
       if (source.id === target.id && source.tabs.length === 1) return layout;
       const { axis, leading } = splitDirection(action.edge);
       const movingPane = source.tabs.length === 1;
       const group = movingPane ? parentGroup(root, target.id) : undefined;
       const reorder = group?.axis === axis && group.children.some(child => child.node.id === source.id);
-      const remaining = reorder ? root : removeFromTree(root, source, action.view)!;
-      const detached = movingPane ? source : createPane(layout.nextPaneId, action.view);
+      const remaining = reorder ? root : removeFromTree(root, source, action.tabId)!;
+      const detached = movingPane ? source : createPane(layout.nextPaneId, action.tabId);
       const destination = source.id === target.id ? findPane(remaining, pane => pane.id === target.id)! : target;
       const nextRoot = insertBeside(remaining, destination, detached, axis, leading, `split-${layout.nextPaneId}`);
       return { ...layout, root: nextRoot, focused: detached.id, nextPaneId: layout.nextPaneId + 1 };

@@ -4,10 +4,12 @@ use serde::Serialize;
 use tauri::ipc::Channel;
 
 use crate::{
-    editor_debug::{verify_debug_fixture, DebugError, DebugPhase, EditorDebugState},
-    editor_run::{
-        find_cpp, find_program, find_python, probe_editor_tool, verify_run_fixture, EditorLanguage,
+    editor::{
+        toolchain::{find_cpp, find_program, find_python},
+        EditorLanguage,
     },
+    editor_debug::{verify_debug_fixture, DebugError, DebugPhase, EditorDebugState},
+    editor_run::{probe_editor_tool, verify_run_fixture},
 };
 
 const SAMPLE_INPUT: &str = "21\n";

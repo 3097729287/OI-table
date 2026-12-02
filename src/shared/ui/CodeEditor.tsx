@@ -21,7 +21,7 @@ import { breakpointLines, codeEditorBreakpointGutter, codeEditorDebugReadOnly, d
   setBreakpointLines, setDebugLine } from "./codeEditorDebug";
 import { closeEditorSearch } from "./codeEditorSearch";
 import { CodeEditorSurface, codeEditorContent, codeEditorDefaultKeymap, codeEditorSurfaceExtensions } from "./CodeEditorSurface";
-import type { ProblemDraftSession } from "./problemDraftSession";
+import type { ProblemDraftSession } from "../editor/drafts/problemDraftSession";
 import { Select } from "./Select";
 
 const editorExtensions = [
@@ -30,7 +30,7 @@ const editorExtensions = [
   keymap.of([...closeBracketsKeymap, ...completionKeymap, ...historyKeymap, ...codeEditorDefaultKeymap, ...lintKeymap, indentWithTab]),
 ];
 
-type SavedDraft = { state: EditorState; scroll: ReturnType<EditorView["scrollSnapshot"]> };
+type EditorSnapshot = { state: EditorState; scroll: ReturnType<EditorView["scrollSnapshot"]> };
 
 function editorLocalization(debugEnabled: boolean, breakpointShortcut: string | null) {
   const breakpointLabel = t(commands["editor.toggleBreakpoint"].titleKey);
@@ -75,7 +75,7 @@ export default function CodeEditor({ draft, preferredLanguage, onLaunch, running
   const breakpointShortcut = shortcutFor("editor.toggleBreakpoint", settings?.keybindings);
   const container = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
-  const drafts = useRef(new Map<CodeLanguage, SavedDraft>());
+  const editorSnapshots = useRef(new Map<CodeLanguage, EditorSnapshot>());
   const [localization] = useState(() => new Compartment());
   const [editability] = useState(() => new Compartment());
   const [language, setLanguage] = useState(preferredLanguage);
@@ -134,8 +134,8 @@ export default function CodeEditor({ draft, preferredLanguage, onLaunch, running
       if (editor && activeLanguage.current === language) {
         editor.dispatch(transaction);
       } else {
-        const saved = drafts.current.get(language);
-        if (saved) drafts.current.set(language, {
+        const saved = editorSnapshots.current.get(language);
+        if (saved) editorSnapshots.current.set(language, {
           state: saved.state.update(transaction).state,
           scroll: saved.scroll.map(changes) ?? saved.scroll,
         });
@@ -144,7 +144,7 @@ export default function CodeEditor({ draft, preferredLanguage, onLaunch, running
     void draft.load().then(() => {
       if (!active) return;
       const selected = preferredLanguageRef.current;
-      drafts.current.clear();
+      editorSnapshots.current.clear();
       const editor = new EditorView({ parent, state: createDraft(selected) });
       view.current = editor;
       activeLanguage.current = selected;
@@ -189,8 +189,8 @@ export default function CodeEditor({ draft, preferredLanguage, onLaunch, running
     const previous = activeLanguage.current;
     if (!editor || next === previous) return;
     closeEditorSearch(editor);
-    drafts.current.set(previous, { state: editor.state, scroll: editor.scrollSnapshot() });
-    const saved = drafts.current.get(next);
+    editorSnapshots.current.set(previous, { state: editor.state, scroll: editor.scrollSnapshot() });
+    const saved = editorSnapshots.current.get(next);
     editor.setState(saved?.state ?? createDraft(next));
     if (saved) editor.dispatch({ effects: saved.scroll });
     activeLanguage.current = next;

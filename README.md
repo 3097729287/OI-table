@@ -11,3 +11,7 @@ npm run icon -- "D:/设计/app-icon.png"
 ```
 
 生成文件位于 `src-tauri/icons/`。
+
+## 运行测试
+
+使用 Node.js 22.18 或更高版本运行 `npm test`，验证前端的状态转换、拖拽计算与断点映射。使用 `cargo test --manifest-path src-tauri/Cargo.toml --lib` 运行 Rust 单元测试。

@@ -4,10 +4,10 @@ import { t } from "../../i18n";
 import { Scrollbar } from "../../shared/ui/Scrollbar";
 import { SplitSeparator } from "../../shared/ui/SplitSeparator";
 import { registerTabCommands } from "../../shared/ui/tabCommands";
-import { collectWorkspaceFrames, previewBounds, workspaceReducer,
+import { collectWorkspaceFrames, paneMeetsMinimumSize, previewBounds, workspaceReducer,
   type LayoutAction, type Pane, type PaneBounds, type PaneFrame, type PaneId, type PaneSize, type SplitFrame } from "../../workspace/layout";
 import { createProblemWorkspaceLayout, type ProblemWorkspaceTabId } from "./problemWorkspaceLayout";
-import { useProblemTabDrag } from "./useProblemTabDrag";
+import { useTabDrag, type TabHitTest } from "../../workspace/useTabDrag";
 import "./problem-workspace.css";
 
 export type { ProblemWorkspaceTabId } from "./problemWorkspaceLayout";
@@ -30,6 +30,18 @@ interface ProblemWorkspaceProps {
 
 const singlePaneId: PaneId = "pane--1";
 const minimumWorkspaceWidth = 512;
+
+const hitProblemTab: TabHitTest = (container, { clientX, clientY }) => {
+  const target = container.ownerDocument.elementFromPoint(clientX, clientY);
+  const region = target?.closest<HTMLElement>("[data-problem-tablist], [data-problem-drop-body]");
+  if (!target || !region || region.closest("[data-problem-workspace]") !== container) return null;
+  const strip = region.dataset.problemTablist !== undefined;
+  const tab = strip ? target.closest<HTMLElement>("[data-problem-tab]") : null;
+  return {
+    region, strip, pane: (region.dataset.problemTablist ?? region.dataset.problemDropBody) as PaneId,
+    viewport: strip ? region : null, tab, anchor: tab?.dataset.problemTab,
+  };
+};
 
 function position({ x, y, width, height }: PaneBounds): CSSProperties {
   return { left: x, top: y, width, height };
@@ -119,8 +131,7 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
   const wideByTab = useMemo(() => new Map(widePanes.flatMap((frame) =>
     frame.pane.tabs.map((tab) => [tab, frame.pane] as const))), [widePanes]);
   const focused = widePanes.find(({ pane }) => pane.id === layout.focused)?.pane.active;
-  const docking = enabled && size.width >= minimumWorkspaceWidth && widePanes.every(({ bounds }) =>
-    bounds.width >= 128 - 1e-6 && bounds.height >= 112 - 1e-6);
+  const docking = enabled && size.width >= minimumWorkspaceWidth && widePanes.every(({ bounds }) => paneMeetsMinimumSize(bounds));
   const split = docking && widePanes.length > 1;
   const frames = useMemo<PaneFrame[]>(() => {
     if (docking || !focused) return widePanes;
@@ -149,7 +160,7 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
   useLayoutEffect(() => {
     if (!activate || !layout.targets.has(activate.id)) return;
     if (!split && activate.focus !== false) tabToFocus.current = activate.id;
-    dispatch({ type: "open", view: activate.id, target: { id: activate.id, params: {} } });
+    dispatch({ type: "open", tabId: activate.id, target: { id: activate.id, params: {} } });
   }, [activate]);
 
   useLayoutEffect(() => {
@@ -183,28 +194,29 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
 
   function select(tab: string) {
     const pane = wideByTab.get(tab);
-    if (pane) dispatch({ type: "select", pane: pane.id, view: tab });
+    if (pane) dispatch({ type: "select", pane: pane.id, tabId: tab });
   }
 
   function dropTab(action: Extract<LayoutAction, { type: "split" | "place" }>) {
-    tabToFocus.current = action.view;
+    tabToFocus.current = action.tabId;
     if (docking) {
       dispatch(action);
-      if (action.type === "place" && action.from === action.destination.pane) select(action.view);
+      if (action.type === "place" && action.from === action.destination.pane) select(action.tabId);
     } else if (action.type === "place" && frames[0]) {
       const next = workspaceReducer({ ...layout, root: frames[0].pane, focused: singlePaneId }, action);
       if (next.root?.kind === "pane") setSingleOrder(next.root.tabs);
-      select(action.view);
+      select(action.tabId);
     }
   }
 
-  const drag = useProblemTabDrag(frameByPane,
-    (action, bounds) => docking ? previewBounds(layout, action, size, bounds) : undefined, dropTab);
-  const placed = drag.drop?.kind === "strip" ? drag.drop.action.destination : undefined;
-  const preview = drag.drop?.kind === "body" ? drag.drop.bounds : undefined;
+  const drag = useTabDrag(dropTab, frameByPane,
+    (action, bounds) => docking ? previewBounds(layout, action, size, bounds) : undefined, hitProblemTab);
+  const placed = drag.destination?.type === "place" ? drag.destination.placement : undefined;
+  const preview = drag.destination?.type === "split" ? drag.destination.bounds
+    : drag.destination?.type === "content" ? frameByPane.get(drag.destination.pane)?.bounds : undefined;
 
   return (
-    <div ref={canvas} className="problem-workspace" data-problem-workspace data-problem-tab-dragging={drag.dragged !== undefined}
+    <div ref={canvas} className="problem-workspace" data-problem-workspace data-problem-tab-dragging={drag.draggedTabId !== undefined}
       onPointerDownCapture={drag.onPointerDownCapture} onClickCapture={drag.onClickCapture}
       onPointerMove={drag.track} onPointerUp={drag.finish} onPointerCancel={drag.cancel} onLostPointerCapture={drag.cancel}>
       {frames.map(({ pane, bounds }, index) => {
@@ -219,10 +231,10 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
                   const item = tabById.get(tab);
                   if (!item) return null;
                   const selected = tab === pane.active;
-                  const edge = target?.anchor === tab && tab !== drag.dragged
+                  const edge = target?.anchor === tab && tab !== drag.draggedTabId
                     ? target.after ? "after" : "before" : undefined;
                   return <button key={tab} id={tabId(tab)} className="problem-workspace__tab" type="button" role="tab"
-                    data-problem-tab={tab} data-dragged={drag.dragged === tab} data-drop-edge={edge}
+                    data-problem-tab={tab} data-dragged={drag.draggedTabId === tab} data-drop-edge={edge}
                     aria-selected={selected} aria-controls={panelId(tab)} tabIndex={selected ? 0 : -1}
                     title={item.label} onClick={() => select(tab)} onPointerDown={(event) => drag.start(event, pane.id, tab)}>{item.label}</button>;
                 })}

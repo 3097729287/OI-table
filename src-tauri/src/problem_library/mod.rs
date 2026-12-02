@@ -1,4 +1,6 @@
 mod db;
+#[cfg(any(desktop, test))]
+mod import;
 #[cfg(desktop)]
 mod local_directory;
 mod package;

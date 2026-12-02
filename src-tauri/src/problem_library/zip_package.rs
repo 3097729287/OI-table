@@ -6,10 +6,8 @@ use std::path::Path;
 
 use zip::ZipArchive;
 
-use super::package::{
-    locate_package_files, read_packages, validate_path, Package, PackageFile, MANIFEST_PATH,
-    MAX_IMPORT_BYTES, MAX_IMPORT_FILES, MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES,
-};
+use super::import::{load_packages, package_too_large};
+use super::package::{validate_path, Package, MAX_IMPORT_BYTES, MAX_IMPORT_FILES};
 use super::{LibraryError, Result};
 
 const UNIX_FILE_TYPE: u32 = 0o170000;
@@ -49,33 +47,16 @@ fn read_archive(reader: impl Read + Seek) -> Result<Vec<Package>> {
     let mut archive = ZipArchive::new(reader).map_err(invalid_zip)?;
     let members = inspect_members(&archive)?;
     archive.validate_header_consistency().map_err(invalid_zip)?;
-    let layout = locate_package_files(members.iter().map(|member| member.path.as_str()))?;
-    let mut budgets = vec![(MAX_PACKAGE_FILES, MAX_PACKAGE_BYTES as u64); layout.package_count()];
-    let mut files = Vec::with_capacity(members.len());
-
-    for (member, location) in members.into_iter().zip(layout.locations()) {
-        let text = if let Some(location) = location {
-            let relative_path = &member.path[location.start..];
-            if relative_path != MANIFEST_PATH && !relative_path.ends_with(".md") {
-                return Err(LibraryError::invalid(format!(
-                    "Unexpected package file {relative_path}"
-                )));
+    load_packages(
+        members,
+        |member| &member.path,
+        |member, available| {
+            if member.size > available as u64 {
+                return Err(package_too_large());
             }
-            let (files_left, bytes_left) = &mut budgets[location.package];
-            *files_left = files_left.checked_sub(1).ok_or_else(package_too_large)?;
-            *bytes_left = bytes_left
-                .checked_sub(member.size + relative_path.len() as u64)
-                .ok_or_else(package_too_large)?;
-            read_text(&mut archive, &member)?
-        } else {
-            String::new()
-        };
-        files.push(PackageFile {
-            path: member.path,
-            text,
-        });
-    }
-    read_packages(files)
+            read_text(&mut archive, &member)
+        },
+    )
 }
 
 fn inspect_members(archive: &ZipArchive<impl Read + Seek>) -> Result<Vec<Member>> {
@@ -181,13 +162,6 @@ fn import_too_large() -> LibraryError {
     LibraryError::new(
         "package_too_large",
         "The ZIP exceeds 128 MiB or 131072 entries",
-    )
-}
-
-fn package_too_large() -> LibraryError {
-    LibraryError::new(
-        "package_too_large",
-        "An individual package exceeds 32 MiB or 32768 files",
     )
 }
 
