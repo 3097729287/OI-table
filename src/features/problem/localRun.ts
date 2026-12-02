@@ -15,6 +15,10 @@ export type LocalRun =
   | { state: "complete"; language: CodeLanguage; result: RunResult; sample?: { expected: string; matches: boolean } }
   | { state: "failed"; error: string };
 
+export type ProblemRunResult = LocalRun
+  | { state: "loading-draft" | "running" | "empty-draft" | "failed-draft" }
+  | { state: "debug"; stdout: string; stderr: string };
+
 function normalizeSampleOutput(output: string) {
   return output.replace(/\r\n?/g, "\n").replace(/[ \t]+$/gm, "").replace(/\n+$/, "");
 }

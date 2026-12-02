@@ -1,7 +1,7 @@
 import { t, type MessageKey } from "../../i18n";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
-import type { LocalRun, RunStatus } from "./localRun";
+import type { ProblemRunResult, RunStatus } from "./localRun";
 import "./problem-run.css";
 
 const resultMessages = {
@@ -19,10 +19,6 @@ const errorMessages: Record<string, MessageKey> = {
   source_too_large: "problemEditorSourceTooLarge",
   input_too_large: "problemRunInputTooLarge",
 };
-
-export type ProblemRunResult = LocalRun
-  | { state: "loading-draft" | "running" | "empty-draft" | "failed-draft" }
-  | { state: "debug"; stdout: string; stderr: string };
 
 export function ProblemRunResults({ run }: { run?: ProblemRunResult }) {
   const output = run?.state === "complete" ? run.result : run?.state === "debug" ? run : undefined;
