@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { PanelHost } from "../../workspace/PanelHost";
 import { t } from "../../i18n";
 import { Scrollbar } from "../../shared/ui/Scrollbar";
 import { SplitSeparator } from "../../shared/ui/SplitSeparator";
@@ -45,26 +45,6 @@ const hitProblemTab: TabHitTest = (container, { clientX, clientY }) => {
 
 function position({ x, y, width, height }: PaneBounds): CSSProperties {
   return { left: x, top: y, width, height };
-}
-
-// A tab has one portal host for its lifetime. Moving the host keeps editors and scrollports mounted.
-function PanelHost({ parentId, children }: { parentId: string; children: ReactNode }) {
-  const [host] = useState(() => {
-    const element = document.createElement("div");
-    element.className = "problem-workspace__host";
-    return element;
-  });
-
-  useLayoutEffect(() => {
-    const parent = host.ownerDocument.getElementById(parentId);
-    if (!parent || parent === host.parentElement) return;
-    if (host.isConnected && "moveBefore" in parent && typeof parent.moveBefore === "function") parent.moveBefore(host, null);
-    else parent.appendChild(host);
-  }, [host, parentId]);
-
-  useLayoutEffect(() => () => host.remove(), [host]);
-
-  return createPortal(children, host);
 }
 
 function WorkspaceSeparator({ frame, labels, controls, onResize }: {
@@ -252,7 +232,7 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
         if (!pane) return null;
         const active = pane.active === tab.id;
         return (
-          <PanelHost key={tab.id} parentId={bodyId(pane.id)}>
+          <PanelHost className="problem-workspace__host" key={tab.id} parentId={bodyId(pane.id)}>
             <div id={panelId(tab.id)} className="problem-workspace__panel" role="tabpanel"
               aria-labelledby={tabId(tab.id)} tabIndex={0} hidden={!active}
               onFocusCapture={() => { if (docking) dispatch({ type: "focus", pane: pane.id }); }}

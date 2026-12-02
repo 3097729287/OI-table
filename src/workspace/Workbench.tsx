@@ -1,5 +1,5 @@
 import { useCallback, useContext, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { PanelHost } from "./PanelHost";
 import { fallbackLocale, locale, t } from "../i18n";
 import { ContextMenu, type MenuCommands } from "../shared/ContextMenu";
 import { Icon } from "../shared/Icon";
@@ -86,28 +86,16 @@ function tabDetails(view: WorkspaceView, target: WorkspaceTarget) {
 // Keep the mounted page and its scrollport together when moving between pane elements.
 function PanePanelHost({ pane, active, children }: { pane: PaneId; active: boolean; children: ReactNode }) {
   const opened = useRef(false);
-  const [host] = useState(() => {
-    const element = document.createElement("div");
-    element.className = "workbench-panel-host";
-    return element;
-  });
-  useLayoutEffect(() => {
-    const parent = document.getElementById(`workbench-${pane}`);
-    if (parent && host.parentNode !== parent) {
-      if (host.isConnected && "moveBefore" in parent && typeof parent.moveBefore === "function") parent.moveBefore(host, null);
-      else parent.appendChild(host);
-    }
-  }, [host, pane]);
+  const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!active || opened.current) return;
     opened.current = true;
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      host.firstElementChild?.animate([{ opacity: 0.5 }, { opacity: 1 }],
+      host.current?.firstElementChild?.animate([{ opacity: 0.5 }, { opacity: 1 }],
         { duration: 180, easing: "cubic-bezier(0.2, 0.75, 0.25, 1)" });
     }
-  }, [active, host]);
-  useLayoutEffect(() => () => host.remove(), [host]);
-  return createPortal(children, host);
+  }, [active]);
+  return <PanelHost parentId={`workbench-${pane}`} className="workbench-panel-host" ref={host}>{children}</PanelHost>;
 }
 
 function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTabMenu }: {
