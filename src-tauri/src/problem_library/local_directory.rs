@@ -3,10 +3,8 @@ use std::fs::{self, Metadata, OpenOptions};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use super::package::{
-    import_too_large, locate_package_files, read_packages, validate_path, Package, PackageFile,
-    MANIFEST_PATH, MAX_IMPORT_BYTES, MAX_IMPORT_FILES, MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES,
-};
+use super::import::{import_too_large, load_packages, package_too_large};
+use super::package::{validate_path, Package, MAX_IMPORT_BYTES, MAX_IMPORT_FILES};
 use super::{LibraryError, Result};
 
 pub(super) fn read_directory(root: &Path) -> Result<Vec<Package>> {
@@ -84,26 +82,11 @@ pub(super) fn read_directory(root: &Path) -> Result<Vec<Package>> {
         }
     }
 
-    let layout = locate_package_files(entries.iter().map(|(name, _)| name.as_str()))?;
-    let mut package_limits = vec![(MAX_PACKAGE_BYTES, MAX_PACKAGE_FILES); layout.package_count()];
-    let mut files = Vec::with_capacity(entries.len());
     let mut previous_parent = None;
-    for ((name, metadata), location) in entries.into_iter().zip(layout.locations()) {
-        let text = if let Some(location) = location {
-            let relative_name = &name[location.start..];
-            if relative_name != MANIFEST_PATH && !relative_name.ends_with(".md") {
-                return Err(LibraryError::invalid(format!(
-                    "Unexpected package file {relative_name}"
-                )));
-            }
-            let (remaining_bytes, remaining_files) = &mut package_limits[location.package];
-            *remaining_files = remaining_files
-                .checked_sub(1)
-                .ok_or_else(package_too_large)?;
-            *remaining_bytes = remaining_bytes
-                .checked_sub(relative_name.len())
-                .ok_or_else(package_too_large)?;
-
+    load_packages(
+        entries,
+        |(name, _)| name,
+        |(name, metadata), available| {
             let relative = Path::new(&name);
             let parent = relative.parent().expect("validated file path has a parent");
             if previous_parent.as_deref() != Some(parent) {
@@ -113,8 +96,8 @@ pub(super) fn read_directory(root: &Path) -> Result<Vec<Package>> {
 
             // Replace the scanned size with the actual number of bytes read.
             remaining_import_bytes += metadata.len() as usize;
-            let limit = (*remaining_bytes).min(remaining_import_bytes);
-            let limit_error: fn() -> LibraryError = if limit == *remaining_bytes {
+            let limit = available.min(remaining_import_bytes);
+            let limit_error: fn() -> LibraryError = if limit == available {
                 package_too_large
             } else {
                 import_too_large
@@ -126,15 +109,10 @@ pub(super) fn read_directory(root: &Path) -> Result<Vec<Package>> {
                 limit,
                 limit_error,
             )?;
-            *remaining_bytes -= text.len();
             remaining_import_bytes -= text.len();
-            text
-        } else {
-            String::new()
-        };
-        files.push(PackageFile { path: name, text });
-    }
-    read_packages(files)
+            Ok(text)
+        },
+    )
 }
 
 fn check_directory(
@@ -232,13 +210,6 @@ fn is_link(metadata: &Metadata) -> bool {
     metadata.is_symlink()
 }
 
-fn package_too_large() -> LibraryError {
-    LibraryError::new(
-        "package_too_large",
-        "The package exceeds 32 MiB or 32768 files",
-    )
-}
-
 fn file_error(path: &Path, error: impl Display) -> LibraryError {
     LibraryError::new(
         "package_file_read",
@@ -248,6 +219,7 @@ fn file_error(path: &Path, error: impl Display) -> LibraryError {
 
 #[cfg(test)]
 mod tests {
+    use super::super::package::{MANIFEST_PATH, MAX_PACKAGE_BYTES};
     use super::*;
 
     #[test]
