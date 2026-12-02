@@ -133,10 +133,41 @@
   padding-inline: 0;
 }
 
-.workbench-sidebar .workbench-sidebar__branch-open {
+.workbench-sidebar__branch-content {
+  position: relative;
   grid-column: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
   min-inline-size: 0;
-  padding-inline: 0 var(--space-sm);
+  min-block-size: var(--sidebar-row-height);
+  padding-inline-end: var(--space-sm);
+  font-size: var(--ui-font-size-small);
+}
+
+.workbench-sidebar .workbench-sidebar__branch-open {
+  display: block;
+  min-inline-size: 0;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: inherit;
+}
+
+/* The name button also opens the group when its count is clicked. */
+.workbench-sidebar__branch-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.workbench-sidebar__branch-content:has(.workbench-sidebar__branch-open:hover) {
+  background: var(--navigation-hover);
+  color: var(--text-color);
+}
+
+.workbench-sidebar .workbench-sidebar__branch-open[hidden] {
+  display: none;
 }
 
 .workbench-sidebar__branch-count {

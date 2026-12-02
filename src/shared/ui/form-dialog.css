@@ -104,3 +104,8 @@
 .form-dialog__button[data-variant="danger"]:enabled:not([aria-disabled="true"]):hover {
   background: var(--form-dialog-danger-hover);
 }
+
+.form-dialog__error {
+  color: var(--error-color);
+  font-size: var(--ui-font-size-control);
+}
