@@ -426,7 +426,9 @@ export function Workbench() {
             );
           })}
           {splits.map((split) => (
-            <PaneSeparator key={`${split.id}:${split.primaryPane}`} frame={split} controls={`workbench-tabs-${split.primaryPane}`}
+            <PaneSeparator className="workbench-pane-separator"
+              labels={{ resizeWidth: t("resizePaneWidth"), resizeHeight: t("resizePaneHeight") }}
+              key={`${split.id}:${split.primaryPane}`} frame={split} controls={`workbench-tabs-${split.primaryPane}`}
               onResize={(ratio) => dispatch({ type: "resize", frame: split, ratio })} />
           ))}
           {dockPreview && (

@@ -2,10 +2,10 @@ import { useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSS
 import { PanelHost } from "../../workspace/PanelHost";
 import { t } from "../../i18n";
 import { Scrollbar } from "../../shared/ui/Scrollbar";
-import { SplitSeparator } from "../../shared/ui/SplitSeparator";
+import { PaneSeparator } from "../../workspace/PaneSeparator";
 import { registerTabCommands } from "../../shared/ui/tabCommands";
 import { collectWorkspaceFrames, paneMeetsMinimumSize, previewBounds, workspaceReducer,
-  type LayoutAction, type Pane, type PaneBounds, type PaneFrame, type PaneId, type PaneSize, type SplitFrame } from "../../workspace/layout";
+  type LayoutAction, type Pane, type PaneBounds, type PaneFrame, type PaneId, type PaneSize } from "../../workspace/layout";
 import { createProblemWorkspaceLayout, type ProblemWorkspaceTabId } from "./problemWorkspaceLayout";
 import { useTabDrag, type TabHitTest } from "../../workspace/useTabDrag";
 import "./problem-workspace.css";
@@ -45,22 +45,6 @@ const hitProblemTab: TabHitTest = (container, { clientX, clientY }) => {
 
 function position({ x, y, width, height }: PaneBounds): CSSProperties {
   return { left: x, top: y, width, height };
-}
-
-function WorkspaceSeparator({ frame, labels, controls, onResize }: {
-  frame: SplitFrame;
-  labels: ProblemWorkspaceProps["labels"];
-  controls: string;
-  onResize(ratio: number): void;
-}) {
-  const { axis, bounds, ratio, minRatio, maxRatio } = frame;
-  const horizontal = axis === "horizontal";
-  const span = horizontal ? bounds.width : bounds.height;
-  return <SplitSeparator className="problem-workspace__separator" orientation={horizontal ? "vertical" : "horizontal"}
-    label={horizontal ? labels.resizeWidth : labels.resizeHeight} controls={controls} value={ratio} min={minRatio}
-    max={maxRatio} pixelsPerUnit={span} onResize={onResize} focusOnPointerDown
-    style={horizontal ? { left: bounds.x + span * ratio, top: bounds.y, height: bounds.height }
-      : { left: bounds.x, top: bounds.y + span * ratio, width: bounds.width }} />;
 }
 
 function WorkspaceTabs({ id, pane, label, dropEnd, onSelectTab, children }: {
@@ -242,7 +226,7 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
           </PanelHost>
         );
       })}
-      {split && wideSplits.map((frame) => <WorkspaceSeparator key={`${frame.id}:${frame.primaryPane}`}
+      {split && wideSplits.map((frame) => <PaneSeparator className="problem-workspace__separator" focusOnPointerDown key={`${frame.id}:${frame.primaryPane}`}
         frame={frame} labels={labels} controls={stripId(frame.primaryPane)}
         onResize={(ratio) => dispatch({ type: "resize", frame, ratio })} />)}
       {preview && <div className="problem-workspace__preview" style={position(preview)} aria-hidden="true" />}
