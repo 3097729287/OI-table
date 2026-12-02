@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { horizontalPlacement, verticalPlacement } from "./anchoredPlacement";
 import "./floating-surface.css";
 
 interface PopoverProps {
@@ -17,19 +18,16 @@ function placePopover(anchor: HTMLButtonElement, panel: HTMLDivElement) {
   const viewportWidth = window.innerWidth;
   const centeredWidth = 2 * (Math.min(center, viewportWidth - center) - gap);
   const preferredWidth = Math.min(240, Math.max(184, centeredWidth));
-  const width = Math.max(0, Math.min(preferredWidth, viewportWidth - 2 * gap));
-  const below = window.innerHeight - bounds.bottom - 2 * gap;
-  const above = bounds.top - 2 * gap;
-  const opensAbove = below < maxHeight && above > below;
-  const left = Math.max(gap, Math.min(center - width / 2, viewportWidth - width - gap));
+  const { left, width } = horizontalPlacement(bounds, viewportWidth, preferredWidth, gap, "center");
+  const placement = verticalPlacement(bounds, window.innerHeight, maxHeight, maxHeight, gap);
   const originX = Math.max(0, Math.min(width, center - left));
 
   panel.style.width = `${width}px`;
   panel.style.left = `${left}px`;
-  panel.style.maxHeight = `${Math.max(0, Math.min(maxHeight, opensAbove ? above : below))}px`;
-  panel.style.top = opensAbove ? "auto" : `${bounds.bottom + gap}px`;
-  panel.style.bottom = opensAbove ? `${window.innerHeight - bounds.top + gap}px` : "auto";
-  panel.style.transformOrigin = `${originX}px ${opensAbove ? "bottom" : "top"}`;
+  panel.style.maxHeight = String(placement.maxHeight) + "px";
+  panel.style.top = placement.top;
+  panel.style.bottom = placement.bottom;
+  panel.style.transformOrigin = `${originX}px ${placement.opensAbove ? "bottom" : "top"}`;
 }
 
 export function Popover({ label, trigger, triggerProps, className, children }: PopoverProps) {

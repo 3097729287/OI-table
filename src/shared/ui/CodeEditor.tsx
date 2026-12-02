@@ -9,6 +9,7 @@ import { EditorView, keymap } from "@codemirror/view";
 import { isTauri } from "@tauri-apps/api/core";
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { locale, t } from "../../i18n";
+import { RetryButton } from "./RetryButton";
 import { codeLanguageOptions, type CodeLanguage } from "../codeLanguages";
 import { commands, shortcutFor } from "../commands";
 import { codeAutocomplete, codeLanguageExtensions, syntaxDiagnostics } from "../editor/languageSupport";
@@ -260,10 +261,10 @@ export default function CodeEditor({ draft, preferredLanguage, onLaunch, running
             {editorState !== "failed" ? <DelayedLoadingMessage>{t("problemDraftLoading")}</DelayedLoadingMessage> : (
               <>
                 <StatusMessage state="error">{t("problemDraftLoadFailed")}</StatusMessage>
-                <button type="button" className="ui-field code-editor__draft-retry" onClick={() => {
+                <RetryButton onRetry={() => {
                   setEditorState(undefined);
                   setLoadAttempt((attempt) => attempt + 1);
-                }}>{t("retry")}</button>
+                }} />
               </>
             )}
           </div>

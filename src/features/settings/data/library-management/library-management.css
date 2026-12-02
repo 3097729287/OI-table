@@ -32,16 +32,11 @@
   white-space: nowrap;
 }
 
-.library-management .library-management__header h1,
-.library-management__dialog h2 {
+.library-management .library-management__header h1 {
   color: var(--text-color);
   font-size: var(--ui-font-size-heading);
   font-weight: 600;
   line-height: 1.3;
-}
-
-.library-management .library-management__header h1 {
-  font-size: calc(var(--ui-font-size) * 1.375);
 }
 
 .library-management__section {
@@ -332,44 +327,7 @@ details.library-management__toast-details p {
   border-block-start: 1px solid var(--control-border);
 }
 
-.library-management__dialog {
-  --library-dialog-gutter: clamp(14px, 4vw, var(--space-lg));
-  position: fixed;
-  inset: 0;
-  inline-size: min(520px, calc(100vw - 2 * var(--space-md)));
-  block-size: fit-content;
-  max-block-size: calc(100dvh - 2 * var(--space-md));
-  margin: auto;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--control-border);
-  border-radius: 8px;
-  background: var(--window-background);
-  color: var(--text-color);
-  box-shadow: 0 12px 40px var(--library-dialog-shadow-color);
-  overflow-wrap: anywhere;
-}
-
-.library-management__dialog > form {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  max-block-size: calc(100dvh - 2 * var(--space-md) - 2px);
-}
-
-.library-management__dialog::backdrop {
-  background: var(--library-dialog-backdrop);
-}
-
-.library-management__dialog-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-sm);
-  padding: var(--space-md) var(--library-dialog-gutter);
-  border-block-end: 1px solid var(--control-border);
-}
-
-:is(.library-management__dialog-close, .library-management__toast-close) {
+.library-management__toast-close {
   display: grid;
   place-items: center;
   flex: none;
@@ -382,27 +340,17 @@ details.library-management__toast-details p {
   color: var(--muted-color);
 }
 
-:is(.library-management__dialog-close, .library-management__toast-close):enabled:not([aria-disabled="true"]) {
+.library-management__toast-close:enabled:not([aria-disabled="true"]) {
   cursor: pointer;
 }
 
-:is(.library-management__dialog-close, .library-management__toast-close):enabled:not([aria-disabled="true"]):hover {
+.library-management__toast-close:enabled:not([aria-disabled="true"]):hover {
   background: var(--navigation-hover);
   color: var(--text-color);
 }
 
-:is(.library-management__dialog-close, .library-management__toast-close):disabled {
+.library-management__toast-close:disabled {
   opacity: 0.55;
-}
-
-.library-management__dialog-body {
-  display: grid;
-  align-content: start;
-  gap: var(--space-sm);
-  min-block-size: 0;
-  padding: var(--space-md) var(--library-dialog-gutter);
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 
 .library-management__drop-zone {
@@ -472,16 +420,6 @@ details.library-management__toast-details p {
 
 .library-management__dialog-error[data-retrying="true"] {
   visibility: hidden;
-}
-
-.library-management__dialog-footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-sm);
-  padding: 12px var(--library-dialog-gutter);
-  border-block-start: 1px solid var(--control-border);
-  background: var(--sidebar-background);
 }
 
 @container library-management (inline-size >= 38em) {

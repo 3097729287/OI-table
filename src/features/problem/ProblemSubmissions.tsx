@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { formatDateTime, t, type MessageKey } from "../../i18n";
+import { RetryButton } from "../../shared/ui/RetryButton";
 import { listProblemSubmissions, type ProblemSubmissionPage } from "../../shared/problemLibrary";
 import { StatusMessage } from "../../shared/StatusMessage";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
@@ -83,9 +84,7 @@ export function ProblemSubmissions({ problemId }: { problemId: string }) {
         {settled?.failed && (
           <div className="problem-submissions__failure">
             <StatusMessage state="error">{t("problemSubmissionsLoadFailed")}</StatusMessage>
-            <button type="button" className="ui-field problem-submissions__action" onClick={() => setRequest({ ...request })}>
-              {t("retry")}
-            </button>
+            <RetryButton onRetry={() => setRequest({ ...request })} />
           </div>
         )}
         {settled && !settled.failed && items.length === 0 && (

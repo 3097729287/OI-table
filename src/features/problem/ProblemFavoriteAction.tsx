@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../../i18n";
+import { RetryButton } from "../../shared/ui/RetryButton";
 import { Icon } from "../../shared/Icon";
 import {
   collectionName, getPersonalMemberships, getPersonalRevision, setPersonalMembership, usePersonalCollections, usePersonalRevision,
@@ -7,7 +8,7 @@ import {
 import { StatusMessage } from "../../shared/StatusMessage";
 import { Popover } from "../../shared/ui/Popover";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
-import { PersonalCollectionDialog } from "../personal/PersonalCollectionDialog";
+import { CollectionNameEditor } from "../personal/CollectionNameEditor";
 import "./problem-collections.css";
 
 export function ProblemFavoriteAction({ problemId }: { problemId: string }) {
@@ -88,64 +89,63 @@ function FavoriteGroups({ popoverId, favoriteIds, loadFailed, pending, saveFaile
     }
   }, [creating]);
 
-  if (creating) {
-    return <PersonalCollectionDialog inlineHeader={({ onBack, busy }) => (
-      <FavoritePopoverHeader popoverId={popoverId} onBack={onBack} busy={busy} />
-    )} onClose={() => {
-      restoreCreateFocus.current = true;
-      setCreating(false);
-    }} />;
-  }
-
   return (
     <>
-      <FavoritePopoverHeader popoverId={popoverId} />
+      <header className="problem-collections-popover__header">
+        <h2>{t("personalProblemFavorite")}</h2>
+        <button type="button" className="ui-icon-button" aria-label={t("close")} title={t("close")}
+          popoverTarget={popoverId} popoverTargetAction="hide"><Icon name="close" size={14} /></button>
+      </header>
       <ScrollArea className="problem-collections-popover__body" orientation="vertical">
         {failed || loadFailed ? (
           <div className="problem-collections-popover__error">
             <StatusMessage state="error">{t("personalCollectionLoadFailed")}</StatusMessage>
-            <button type="button" className="ui-field" onClick={() => { if (failed) retryCollections(); if (loadFailed) retry(); }}>
-              {t("retry")}
-            </button>
+            <RetryButton onRetry={() => { if (failed) retryCollections(); if (loadFailed) retry(); }} />
           </div>
         ) : !collections || !favoriteIds ? <StatusMessage state="loading">{t("libraryNavigationLoading")}</StatusMessage>
-          : collections.length === 0 ? <StatusMessage state="empty">{t("personalCollectionEmpty")}</StatusMessage>
+          : collections.length === 0 && !creating ? <StatusMessage state="empty">{t("personalCollectionEmpty")}</StatusMessage>
           : (
             <ul className="problem-collections-popover__items" aria-busy={pending || undefined}>
+              {creating && <FavoriteListRow>
+                <CollectionNameEditor onFinish={(restoreFocus) => {
+                  restoreCreateFocus.current = restoreFocus;
+                  setCreating(false);
+                }} />
+              </FavoriteListRow>}
               {collections.map((item) => (
-                <li key={item.id}>
-                  <label className="problem-collections-popover__item">
-                    <span className="problem-collections-popover__checkbox">
-                      <input type="checkbox" checked={favoriteIds.includes(item.id)} aria-disabled={pending || undefined}
-                        onChange={(event) => onChange(item.id, event.target.checked)} />
-                      <span className="problem-collections-popover__checkmark" aria-hidden="true">
-                        <Icon name="check" size={14} />
-                      </span>
-                    </span>
-                    <span className="problem-collections-popover__label">{collectionName(item)}</span>
-                  </label>
-                </li>
+                <FavoriteListRow key={item.id} membership={{ checked: favoriteIds.includes(item.id), pending,
+                  onChange: (included) => onChange(item.id, included) }}>
+                  {collectionName(item)}
+                </FavoriteListRow>
               ))}
             </ul>
           )}
       </ScrollArea>
       {saveFailed && <StatusMessage state="error">{t("personalMembershipSaveFailed")}</StatusMessage>}
       <footer className="problem-collections-popover__footer">
-        <button ref={createButton} type="button" className="problem-collections-popover__create" disabled={!collections || pending}
+        <button ref={createButton} type="button" className="problem-collections-popover__create"
+          disabled={!collections || !favoriteIds || failed || loadFailed || pending || creating}
           onClick={() => setCreating(true)}><Icon name="plus" size={14} />{t("personalCreateFavorite")}</button>
       </footer>
     </>
   );
 }
 
-function FavoritePopoverHeader({ popoverId, onBack, busy }: { popoverId: string; onBack?: () => void; busy?: boolean }) {
-  const action = onBack ? t("personalCollectionBack") : t("close");
+function FavoriteListRow({ membership, children }: {
+  membership?: { checked: boolean; pending: boolean; onChange(included: boolean): void };
+  children: ReactNode;
+}) {
+  const Row = membership ? "label" : "div";
   return (
-    <header className="problem-collections-popover__header">
-      <h2>{t("personalProblemFavorite")}</h2>
-      <button type="button" className="ui-icon-button" aria-label={action} title={action}
-        popoverTarget={onBack ? undefined : popoverId} popoverTargetAction={onBack ? undefined : "hide"}
-        onClick={onBack} disabled={busy}><Icon name={onBack ? "arrowLeft" : "close"} size={14} /></button>
-    </header>
+    <li>
+      <Row className="problem-collections-popover__item">
+        <span className="problem-collections-popover__checkbox">
+          {membership && <input type="checkbox" checked={membership.checked} aria-disabled={membership.pending || undefined}
+            onChange={(event) => membership.onChange(event.target.checked)} />}
+          <span className="problem-collections-popover__checkmark" aria-hidden="true"><Icon name="check" size={14} /></span>
+        </span>
+        <span className="problem-collections-popover__label">{children}</span>
+      </Row>
+    </li>
   );
 }

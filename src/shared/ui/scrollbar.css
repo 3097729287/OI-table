@@ -75,6 +75,7 @@
   visibility: hidden;
 }
 
+:where(dialog, [role="dialog"]) .scroll-area > .scrollbar[data-overflow="true"],
 :is(.scroll-area, .scrollbar-host):hover > .scrollbar,
 .scrollbar[data-dragging="true"] {
   opacity: 1;

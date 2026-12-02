@@ -16,6 +16,30 @@
   opacity: 0.55;
 }
 
+.ui-retry-button {
+  flex: none;
+  inline-size: auto;
+  block-size: auto;
+  min-block-size: 32px;
+}
+
+.ui-retry-button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ui-retry-button:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+.ui-retry-button:not([aria-disabled="true"]):hover {
+  background: var(--navigation-hover);
+}
+
+.ui-retry-button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent-color);
+}
+
 .ui-input {
   display: inline-flex;
   min-inline-size: 0;

@@ -1,14 +1,16 @@
 import { useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { PanelHost } from "../../workspace/PanelHost";
 import { t } from "../../i18n";
 import { Scrollbar } from "../../shared/ui/Scrollbar";
-import { SplitSeparator } from "../../shared/ui/SplitSeparator";
+import { PaneDropPreview } from "../../workspace/PaneDropPreview";
+import { PaneSeparator } from "../../workspace/PaneSeparator";
 import { registerTabCommands } from "../../shared/ui/tabCommands";
 import { collectWorkspaceFrames, paneMeetsMinimumSize, previewBounds, workspaceReducer,
-  type LayoutAction, type Pane, type PaneBounds, type PaneFrame, type PaneId, type PaneSize, type SplitFrame } from "../../workspace/layout";
+  type LayoutAction, type Pane, type PaneBounds, type PaneFrame, type PaneId, type PaneSize } from "../../workspace/layout";
 import { createProblemWorkspaceLayout, type ProblemWorkspaceTabId } from "./problemWorkspaceLayout";
 import { useTabDrag, type TabHitTest } from "../../workspace/useTabDrag";
 import "./problem-workspace.css";
+import "../../workspace/pane-tabs.css";
 
 export type { ProblemWorkspaceTabId } from "./problemWorkspaceLayout";
 
@@ -47,42 +49,6 @@ function position({ x, y, width, height }: PaneBounds): CSSProperties {
   return { left: x, top: y, width, height };
 }
 
-// A tab has one portal host for its lifetime. Moving the host keeps editors and scrollports mounted.
-function PanelHost({ parentId, children }: { parentId: string; children: ReactNode }) {
-  const [host] = useState(() => {
-    const element = document.createElement("div");
-    element.className = "problem-workspace__host";
-    return element;
-  });
-
-  useLayoutEffect(() => {
-    const parent = host.ownerDocument.getElementById(parentId);
-    if (!parent || parent === host.parentElement) return;
-    if (host.isConnected && "moveBefore" in parent && typeof parent.moveBefore === "function") parent.moveBefore(host, null);
-    else parent.appendChild(host);
-  }, [host, parentId]);
-
-  useLayoutEffect(() => () => host.remove(), [host]);
-
-  return createPortal(children, host);
-}
-
-function WorkspaceSeparator({ frame, labels, controls, onResize }: {
-  frame: SplitFrame;
-  labels: ProblemWorkspaceProps["labels"];
-  controls: string;
-  onResize(ratio: number): void;
-}) {
-  const { axis, bounds, ratio, minRatio, maxRatio } = frame;
-  const horizontal = axis === "horizontal";
-  const span = horizontal ? bounds.width : bounds.height;
-  return <SplitSeparator className="problem-workspace__separator" orientation={horizontal ? "vertical" : "horizontal"}
-    label={horizontal ? labels.resizeWidth : labels.resizeHeight} controls={controls} value={ratio} min={minRatio}
-    max={maxRatio} pixelsPerUnit={span} onResize={onResize} focusOnPointerDown
-    style={horizontal ? { left: bounds.x + span * ratio, top: bounds.y, height: bounds.height }
-      : { left: bounds.x, top: bounds.y + span * ratio, width: bounds.width }} />;
-}
-
 function WorkspaceTabs({ id, pane, label, dropEnd, onSelectTab, children }: {
   id: string;
   pane: PaneId;
@@ -108,7 +74,7 @@ function WorkspaceTabs({ id, pane, label, dropEnd, onSelectTab, children }: {
 
   return (
     <div className="problem-workspace__tabrail scrollbar-host" data-scrollbar-placement="outside">
-      <div ref={viewport} id={id} className="problem-workspace__tabs" role="tablist"
+      <div ref={viewport} id={id} className="problem-workspace__tabs pane-tab-strip" role="tablist"
         data-problem-tablist={pane} aria-label={label} data-drop-end={dropEnd}>
         {children}
       </div>
@@ -212,8 +178,6 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
   const drag = useTabDrag(dropTab, frameByPane,
     (action, bounds) => docking ? previewBounds(layout, action, size, bounds) : undefined, hitProblemTab);
   const placed = drag.destination?.type === "place" ? drag.destination.placement : undefined;
-  const preview = drag.destination?.type === "split" ? drag.destination.bounds
-    : drag.destination?.type === "content" ? frameByPane.get(drag.destination.pane)?.bounds : undefined;
 
   return (
     <div ref={canvas} className="problem-workspace" data-problem-workspace data-problem-tab-dragging={drag.draggedTabId !== undefined}
@@ -221,8 +185,11 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
       onPointerMove={drag.track} onPointerUp={drag.finish} onPointerCancel={drag.cancel} onLostPointerCapture={drag.cancel}>
       {frames.map(({ pane, bounds }, index) => {
         const target = placed?.pane === pane.id ? placed : undefined;
+        const focusPane = () => { if (docking) dispatch({ type: "focus", pane: pane.id }); };
         return (
-          <section key={pane.id} className="problem-workspace__pane" style={split ? position(bounds) : undefined}>
+          <section key={pane.id} className="problem-workspace__pane" style={split ? position(bounds) : undefined}
+            data-pane-focused={!docking || layout.focused === pane.id}
+            onFocusCapture={focusPane} onPointerDown={focusPane}>
             <div className="problem-workspace__bar">
               <WorkspaceTabs id={stripId(pane.id)} pane={pane.id}
                 label={frames.length > 1 ? `${labels.tabs} ${index + 1}` : labels.tabs}
@@ -233,7 +200,7 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
                   const selected = tab === pane.active;
                   const edge = target?.anchor === tab && tab !== drag.draggedTabId
                     ? target.after ? "after" : "before" : undefined;
-                  return <button key={tab} id={tabId(tab)} className="problem-workspace__tab" type="button" role="tab"
+                  return <button key={tab} id={tabId(tab)} className="problem-workspace__tab pane-tab" type="button" role="tab"
                     data-problem-tab={tab} data-dragged={drag.draggedTabId === tab} data-drop-edge={edge}
                     aria-selected={selected} aria-controls={panelId(tab)} tabIndex={selected ? 0 : -1}
                     title={item.label} onClick={() => select(tab)} onPointerDown={(event) => drag.start(event, pane.id, tab)}>{item.label}</button>;
@@ -241,9 +208,7 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
               </WorkspaceTabs>
               {index === 0 && actions && <div className="problem-workspace__actions">{actions}</div>}
             </div>
-            <div id={bodyId(pane.id)} className="problem-workspace__body" data-problem-drop-body={pane.id}
-              onFocusCapture={() => { if (docking) dispatch({ type: "focus", pane: pane.id }); }}
-              onPointerDown={() => { if (docking) dispatch({ type: "focus", pane: pane.id }); }} />
+            <div id={bodyId(pane.id)} className="problem-workspace__body" data-problem-drop-body={pane.id} />
           </section>
         );
       })}
@@ -252,7 +217,7 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
         if (!pane) return null;
         const active = pane.active === tab.id;
         return (
-          <PanelHost key={tab.id} parentId={bodyId(pane.id)}>
+          <PanelHost className="problem-workspace__host" key={tab.id} parentId={bodyId(pane.id)}>
             <div id={panelId(tab.id)} className="problem-workspace__panel" role="tabpanel"
               aria-labelledby={tabId(tab.id)} tabIndex={0} hidden={!active}
               onFocusCapture={() => { if (docking) dispatch({ type: "focus", pane: pane.id }); }}
@@ -262,10 +227,10 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
           </PanelHost>
         );
       })}
-      {split && wideSplits.map((frame) => <WorkspaceSeparator key={`${frame.id}:${frame.primaryPane}`}
+      {split && wideSplits.map((frame) => <PaneSeparator className="problem-workspace__separator" focusOnPointerDown key={`${frame.id}:${frame.primaryPane}`}
         frame={frame} labels={labels} controls={stripId(frame.primaryPane)}
         onResize={(ratio) => dispatch({ type: "resize", frame, ratio })} />)}
-      {preview && <div className="problem-workspace__preview" style={position(preview)} aria-hidden="true" />}
+      <PaneDropPreview destination={drag.destination} frames={frameByPane} />
     </div>
   );
 }

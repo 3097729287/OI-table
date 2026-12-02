@@ -1,21 +1,23 @@
-import { t } from "../i18n";
 import { SplitSeparator } from "../shared/ui/SplitSeparator";
 import type { SplitFrame } from "./layout";
 
 interface PaneSeparatorProps {
   frame: SplitFrame;
+  className: string;
+  labels: { resizeWidth: string; resizeHeight: string };
+  focusOnPointerDown?: boolean;
   controls: string;
   onResize: (ratio: number) => void;
 }
 
-export function PaneSeparator({ frame, controls, onResize }: PaneSeparatorProps) {
+export function PaneSeparator({ frame, className, labels, controls, focusOnPointerDown, onResize }: PaneSeparatorProps) {
   const { axis, bounds, ratio, minRatio, maxRatio } = frame;
   const sideBySide = axis === "horizontal";
   const span = sideBySide ? bounds.width : bounds.height;
 
   return (
-    <SplitSeparator className="workbench-pane-separator"
-      label={sideBySide ? t("resizePaneWidth") : t("resizePaneHeight")}
+    <SplitSeparator className={className} focusOnPointerDown={focusOnPointerDown}
+      label={sideBySide ? labels.resizeWidth : labels.resizeHeight}
       orientation={sideBySide ? "vertical" : "horizontal"} controls={controls}
       value={ratio} min={minRatio} max={maxRatio} pixelsPerUnit={span} onResize={onResize}
       style={sideBySide

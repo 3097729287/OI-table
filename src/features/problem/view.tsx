@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { t } from "../../i18n";
+import { RetryButton } from "../../shared/ui/RetryButton";
 import {
   getLibraryProblem, getLibraryRevision, useLibraryRevision, type LibraryProblemDetail,
 } from "../../shared/problemLibrary";
@@ -47,11 +48,7 @@ export default function ProblemView({ params, title }: WorkspaceViewProps) {
       {(!problemId || problem === null) && (
         <>
           <StatusMessage state="error">{t("problemLoadError")}</StatusMessage>
-          {problemId && (
-            <button type="button" className="problem-preview__retry" onClick={() => setAttempt((count) => count + 1)}>
-              {t("retry")}
-            </button>
-          )}
+          {problemId && <RetryButton onRetry={() => setAttempt((count) => count + 1)} />}
         </>
       )}
       {problemId && problem === undefined && <DelayedLoadingMessage>{t("problemLoading")}</DelayedLoadingMessage>}

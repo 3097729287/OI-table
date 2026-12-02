@@ -63,10 +63,8 @@
   padding: 4px var(--space-sm);
   border: 0;
   background: transparent;
-  color: var(--muted-color);
   overflow: hidden;
-  font: inherit;
-  font-size: var(--ui-font-size-control);
+  font-family: inherit;
   font-weight: 500;
   line-height: 1.25;
   text-overflow: ellipsis;
@@ -75,65 +73,8 @@
   touch-action: none;
 }
 
-.problem-workspace__tab:hover {
-  background: var(--navigation-hover);
-  color: var(--text-color);
-}
-
-.problem-workspace__tab[aria-selected="true"] {
-  background: var(--window-background);
-  color: var(--text-color);
-}
-
-.problem-workspace__tab::before {
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: 0;
-  block-size: 2px;
-  background: var(--workbench-accent, var(--accent-color));
-  content: "";
-  pointer-events: none;
-  transform: scaleY(0);
-  transform-origin: center bottom;
-  transition: transform var(--workspace-motion);
-}
-
-.problem-workspace__tab[aria-selected="true"]::before {
-  transform: scaleY(1);
-}
-
-@starting-style {
-  .problem-workspace__tab[aria-selected="true"]::before {
-    transform: scaleY(0);
-  }
-}
-
 .problem-workspace[data-problem-tab-dragging="true"] .problem-workspace__tab {
   cursor: grabbing;
-}
-
-.problem-workspace__tab[data-dragged="true"] {
-  opacity: 0.55;
-}
-
-.problem-workspace__tab[data-drop-edge]::after {
-  position: absolute;
-  inset-block: 2px;
-  inline-size: 2px;
-  background: var(--accent-color);
-  content: "";
-}
-
-.problem-workspace__tab[data-drop-edge="before"]::after {
-  inset-inline-start: 0;
-}
-
-.problem-workspace__tab[data-drop-edge="after"]::after {
-  inset-inline-end: 0;
-}
-
-.problem-workspace__tabs[data-drop-end="true"] {
-  box-shadow: inset -2px 0 var(--accent-color);
 }
 
 .problem-workspace__body,
@@ -210,13 +151,5 @@
 }
 
 .problem-workspace[data-problem-tab-dragging="true"] > .problem-workspace__separator {
-  pointer-events: none;
-}
-
-.problem-workspace__preview {
-  position: absolute;
-  z-index: 3;
-  border: 1px dashed var(--accent-color);
-  background: var(--split-preview-background);
   pointer-events: none;
 }

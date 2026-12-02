@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { ComponentProps, KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../Icon";
+import { horizontalPlacement, verticalPlacement } from "./anchoredPlacement";
 import { ScrollArea } from "./ScrollArea";
 import "./fields.css";
 
@@ -28,17 +29,16 @@ const popupHeightLimit = 240;
 
 function positionPopup(trigger: HTMLButtonElement, popup: HTMLDivElement, viewport: HTMLDivElement) {
   const anchor = trigger.getBoundingClientRect();
-  const width = Math.min(Math.max(anchor.width, popupMinWidth), Math.max(0, window.innerWidth - 2 * popupGap));
-  const left = Math.max(popupGap, Math.min(anchor.left, window.innerWidth - width - popupGap));
+  const { width, left } = horizontalPlacement(anchor, window.innerWidth, Math.max(anchor.width, popupMinWidth), popupGap, "start");
   popup.style.width = `${width}px`;
   popup.style.left = `${left}px`;
 
-  const below = Math.max(0, window.innerHeight - anchor.bottom - 2 * popupGap);
-  const above = Math.max(0, anchor.top - 2 * popupGap);
+  // Measure after setting the width so wrapped options contribute their actual height.
   const naturalHeight = Math.min(popupHeightLimit, viewport.scrollHeight + popup.offsetHeight - viewport.clientHeight);
-  const opensAbove = naturalHeight > below && above > below;
-  popup.style.maxHeight = `${Math.min(popupHeightLimit, opensAbove ? above : below)}px`;
-  popup.style.top = `${opensAbove ? anchor.top - popupGap - popup.offsetHeight : anchor.bottom + popupGap}px`;
+  const placement = verticalPlacement(anchor, window.innerHeight, naturalHeight, popupHeightLimit, popupGap);
+  popup.style.maxHeight = String(placement.maxHeight) + "px";
+  popup.style.top = placement.top;
+  popup.style.bottom = placement.bottom;
 }
 
 export function Select<Value extends string>({

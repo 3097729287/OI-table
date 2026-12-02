@@ -1,0 +1,25 @@
+.collection-name-editor,
+.collection-name-editor__text {
+  display: block;
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.collection-name-editor__text {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: inherit;
+}
+
+.collection-name-editor__error {
+  display: block;
+  color: var(--error-color);
+  font-size: var(--ui-font-size-small);
+  white-space: normal;
+}

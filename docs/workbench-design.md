@@ -58,7 +58,7 @@
 | 边框与导航状态 | `--control-border`、`--workbench-border`、`--navigation-hover`、`--navigation-selected` | 输入框、窗格分隔线、题目列表、侧栏、菜单与下拉选项 |
 | 标题栏 | `--title-bar-color`、`--title-bar-hover`、`--title-bar-close-hover`、`--title-bar-close-color` | 窗口标题、窗口按钮、标签与菜单项悬停 |
 | 工作台与题目工具栏 | `--workbench-accent`、`--workspace-rail-*`、`--tab-*`、`--split-preview-background`、`--problem-toolbar-background` | 导航轨指示条与光晕、标签栏与插入位置、内外分屏预览、题目内部标签栏 |
-| 浮层 | `--floating-surface-border`、`--context-menu-pressed-background`、`--popover-shadow-*`、`--personal-dialog-*` | 右键菜单、收藏浮层、变量提示、收藏组编辑和删除弹窗 |
+| 浮层 | `--floating-surface-border`、`--context-menu-pressed-background`、`--popover-shadow-*`、`--form-dialog-*` | 右键菜单、收藏浮层、变量提示、收藏组与题库导入弹窗 |
 | 题库管理与收藏 | `--library-*`、`--favorite-*` | 导入弹窗、拖放区、选择项、错误提示和通知阴影，收藏星星、复选框和分隔线 |
 | 编辑器语法与交互 | `--code-syntax-*`、`--code-editor-caret`、`--editor-*` | C++ 和 Python 语法色、光标、选区、活动行、括号、代码片段、补全、诊断波浪线和警告选中态 |
 | 调试 | `--breakpoint-*`、`--debug-position-color`、`--debug-current-line-background`、`--debug-variable-*` | 断点、暂停位置、当前行底色、变量类型与变化高亮 |

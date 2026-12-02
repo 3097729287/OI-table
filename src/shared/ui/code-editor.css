@@ -293,9 +293,3 @@
   padding: var(--space-md) var(--code-editor-padding);
   font-size: var(--ui-font-size-control);
 }
-
-.code-editor__draft-retry {
-  inline-size: auto;
-  block-size: auto;
-  cursor: pointer;
-}

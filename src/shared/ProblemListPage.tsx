@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { locale, t } from "../i18n";
+import { RetryButton } from "./ui/RetryButton";
 import type { WorkspaceTarget } from "../workspace/layout";
 import { getPersonalRevision, usePersonalRevision } from "./personalCollections";
 import {
@@ -140,9 +141,7 @@ function ProblemResults({ filters, keyword, open }: {
         <div className="problem-list-view__error">
           <div className="problem-list-view__error-actions">
             <StatusMessage state="error">{t("problemListLoadFailed")}</StatusMessage>
-            <button type="button" className="ui-field problem-list-view__action" onClick={() => loadPage(request.cursors)}>
-              {t("retry")}
-            </button>
+            <RetryButton onRetry={() => loadPage(request.cursors)} />
           </div>
           {current.details && (
             <details data-selectable>

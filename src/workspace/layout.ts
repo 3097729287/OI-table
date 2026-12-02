@@ -78,6 +78,7 @@ export interface SplitFrame {
 }
 
 export type LayoutAction =
+  | { type: "updateTarget"; tabId: string; target: WorkspaceTarget }
   | { type: "open"; tabId: string; target: WorkspaceTarget }
   | { type: "select"; pane?: PaneId; tabId: string }
   | { type: "focus"; pane: PaneId }
@@ -332,6 +333,11 @@ export function workspaceReducer(layout: Layout, action: LayoutAction): Layout {
   const paneById = (id: PaneId | null) => findPane(root, (pane) => pane.id === id);
 
   switch (action.type) {
+    case "updateTarget": {
+      const current = layout.targets.get(action.tabId);
+      if (!current || sameTarget(current, action.target)) return layout;
+      return { ...layout, targets: new Map(layout.targets).set(action.tabId, action.target) };
+    }
     case "open": {
       const existing = findPane(root, (pane) => pane.tabs.includes(action.tabId));
       const pane = existing ?? paneById(layout.focused);

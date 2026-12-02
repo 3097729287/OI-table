@@ -1,5 +1,5 @@
 import { useCallback, useContext, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type Dispatch, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { PanelHost } from "./PanelHost";
 import { fallbackLocale, locale, t } from "../i18n";
 import { ContextMenu, type MenuCommands } from "../shared/ContextMenu";
 import { Icon } from "../shared/Icon";
@@ -12,6 +12,7 @@ import {
   type LayoutAction, type Pane, type PaneBounds, type PaneFrame, type PaneId, type PaneSize, type TabCloseScope,
   type WorkspaceTarget,
 } from "./layout";
+import { PaneDropPreview } from "./PaneDropPreview";
 import { PaneSeparator } from "./PaneSeparator";
 import { WorkspaceSidebar } from "./sidebar";
 import { workspaceSections } from "./sidebarMenu";
@@ -20,6 +21,7 @@ import { useTabDrag, type TabHitTest } from "./useTabDrag";
 import { workspaceViews, type WorkspaceView } from "./views";
 import { WorkspaceNavigator } from "./WorkspaceNavigator";
 import "./workbench.css";
+import "./pane-tabs.css";
 
 const workspaceProviders = workspaceSections.flatMap(({ Provider }) => Provider ? [Provider] : []);
 
@@ -86,33 +88,20 @@ function tabDetails(view: WorkspaceView, target: WorkspaceTarget) {
 // Keep the mounted page and its scrollport together when moving between pane elements.
 function PanePanelHost({ pane, active, children }: { pane: PaneId; active: boolean; children: ReactNode }) {
   const opened = useRef(false);
-  const [host] = useState(() => {
-    const element = document.createElement("div");
-    element.className = "workbench-panel-host";
-    return element;
-  });
-  useLayoutEffect(() => {
-    const parent = document.getElementById(`workbench-${pane}`);
-    if (parent && host.parentNode !== parent) {
-      if (host.isConnected && "moveBefore" in parent && typeof parent.moveBefore === "function") parent.moveBefore(host, null);
-      else parent.appendChild(host);
-    }
-  }, [host, pane]);
+  const host = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     if (!active || opened.current) return;
     opened.current = true;
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      host.firstElementChild?.animate([{ opacity: 0.5 }, { opacity: 1 }],
+      host.current?.firstElementChild?.animate([{ opacity: 0.5 }, { opacity: 1 }],
         { duration: 180, easing: "cubic-bezier(0.2, 0.75, 0.25, 1)" });
     }
-  }, [active, host]);
-  useLayoutEffect(() => () => host.remove(), [host]);
-  return createPortal(children, host);
+  }, [active]);
+  return <PanelHost parentId={`workbench-${pane}`} className="workbench-panel-host" ref={host}>{children}</PanelHost>;
 }
 
-function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTabMenu }: {
+function PaneToolbar({ frame, number, targets, dispatch, drag, onOpenTabMenu }: {
   frame: PaneFrame;
-  focused: boolean;
   number: number;
   targets: ReadonlyMap<string, WorkspaceTarget>;
   dispatch: Dispatch<LayoutAction>;
@@ -217,11 +206,11 @@ function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTa
   }, [group, dispatch, onOpenTabMenu]);
 
   return (
-    <div className="pane-toolbar scrollbar-host" data-tablist-pane={pane} data-focused={focused}
+    <div className="pane-toolbar scrollbar-host" data-tablist-pane={pane}
       data-scrollbar-placement="outside"
       onPointerDown={() => dispatch({ type: "focus", pane })}
       onFocusCapture={() => dispatch({ type: "focus", pane })}>
-      <div ref={list} id={listId} className="pane-tabs" role="tablist" data-tab-scrollport
+      <div ref={list} id={listId} className="pane-tabs pane-tab-strip" role="tablist" data-tab-scrollport
         data-drop-end={destination?.anchor === null} aria-label={label}>
         <div ref={row} className="pane-tab-row" role="presentation">
           {group.tabs.map((id) => {
@@ -235,7 +224,7 @@ function PaneToolbar({ frame, focused, number, targets, dispatch, drag, onOpenTa
               ? destination.after ? "after" : "before"
               : undefined;
             return (
-              <div key={id} className="workbench-tab" role="presentation" data-selected={selected}
+              <div key={id} className="workbench-tab pane-tab" role="presentation" data-selected={selected}
                 data-tab-view={id} data-dragged={drag.draggedTabId === id} data-drop-edge={dropEdge}
                 onContextMenu={(event) => {
                   event.preventDefault();
@@ -323,9 +312,6 @@ export function Workbench() {
   const previewSplit = useCallback((action: Extract<LayoutAction, { type: "split" }>, bounds: PaneBounds) =>
     previewBounds(layout, action, size, bounds), [layout, size]);
   const drag = useTabDrag(dispatchDrag, frameByPane, previewSplit, hitWorkbenchTab);
-  const destination = drag.destination;
-  const dockPreview = destination?.type === "split" ? destination.bounds
-    : destination?.type === "content" ? frameByPane.get(destination.pane)?.bounds : undefined;
   const sidebar = useContext(WorkspaceSidebar);
   const sidebarResize = useSidebarResize(sidebar.visible);
   const tabMenuPane = tabMenu ? frameByPane.get(tabMenu.pane)?.pane : undefined;
@@ -343,12 +329,16 @@ export function Workbench() {
     dispatch({ type: "select", tabId: id });
   }
 
-  function openTarget(target: WorkspaceTarget) {
+  function changeTarget(target: WorkspaceTarget, type: "open" | "updateTarget") {
     const view = workspaceViews.get(target.id);
     if (!view) return;
     const id = workspaceTabId(target, view.singleton);
-    revealTab(id);
-    dispatch({ type: "open", tabId: id, target });
+    if (type === "open") revealTab(id);
+    dispatch({ type, tabId: id, target });
+  }
+
+  function openTarget(target: WorkspaceTarget) {
+    changeTarget(target, "open");
   }
 
   function dismissTabMenu(restoreFocus: boolean) {
@@ -395,7 +385,8 @@ export function Workbench() {
     <main ref={sidebarResize.workbench} className="workbench"
       data-sidebar-resizing={sidebarResize.resizing}
       style={{ "--sidebar-width": `${sidebar.visible ? sidebarResize.width : 0}px` } as CSSProperties}>
-      <WorkspaceNavigator sectionId={sidebarSection} onSelectSection={setSidebarSection} onOpen={openTarget} />
+      <WorkspaceNavigator sectionId={sidebarSection} onSelectSection={setSidebarSection} onOpen={openTarget}
+        onUpdateTarget={(target) => changeTarget(target, "updateTarget")} />
       {sidebar.visible && (
         <div className="workbench-sidebar-resizer" role="separator" tabIndex={0}
           aria-orientation="vertical" aria-controls="workspace-sidebar" aria-label={t("resizeSidebar")}
@@ -413,9 +404,9 @@ export function Workbench() {
           onPointerMove={drag.track} onPointerUp={drag.finish} onPointerCancel={drag.cancel}
           onLostPointerCapture={drag.cancel}>
           {frames.map((frame, index) => (
-            <div key={frame.pane.id} id={`workbench-${frame.pane.id}`} className="workbench-pane"
+            <div key={frame.pane.id} id={`workbench-${frame.pane.id}`} className="workbench-pane" data-pane-focused={layout.focused === frame.pane.id}
               style={position(frame.bounds, size)}>
-              <PaneToolbar frame={frame} number={index + 1} focused={layout.focused === frame.pane.id}
+              <PaneToolbar frame={frame} number={index + 1}
                 targets={layout.targets} dispatch={dispatch} drag={drag} onOpenTabMenu={setTabMenu} />
             </div>
           ))}
@@ -438,13 +429,12 @@ export function Workbench() {
             );
           })}
           {splits.map((split) => (
-            <PaneSeparator key={`${split.id}:${split.primaryPane}`} frame={split} controls={`workbench-tabs-${split.primaryPane}`}
+            <PaneSeparator className="workbench-pane-separator"
+              labels={{ resizeWidth: t("resizePaneWidth"), resizeHeight: t("resizePaneHeight") }}
+              key={`${split.id}:${split.primaryPane}`} frame={split} controls={`workbench-tabs-${split.primaryPane}`}
               onResize={(ratio) => dispatch({ type: "resize", frame: split, ratio })} />
           ))}
-          {dockPreview && (
-            <div className="workbench-dock-preview" style={position(dockPreview, size)}
-              aria-hidden="true" />
-          )}
+          <PaneDropPreview destination={drag.destination} frames={frameByPane} />
         </div>
       ) : (
         <div className="workbench-empty-mark" aria-hidden="true" />

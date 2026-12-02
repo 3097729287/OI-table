@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { locale, t, type MessageKey } from "../../../../i18n";
+import { RetryButton } from "../../../../shared/ui/RetryButton";
 import { Icon } from "../../../../shared/Icon";
 import {
   getLibraryRevision, importProblemLibrariesFromPath, listProblemLibraries, localizedLibraryText, setProblemLibraryEnabled,
@@ -45,11 +46,7 @@ function Failure({ error, message, onRetry }: { error: unknown; message: Message
     <div className="library-management__empty">
       <StatusMessage state="error">{t(title)}</StatusMessage>
       {detail && <ErrorDetails detail={detail} />}
-      {onRetry && (
-        <button type="button" className="ui-field library-management__button" data-variant="quiet" onClick={onRetry}>
-          {t("libraryManagementRetry")}
-        </button>
-      )}
+      {onRetry && <RetryButton onRetry={onRetry} />}
     </div>
   );
 }

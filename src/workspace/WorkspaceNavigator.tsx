@@ -9,9 +9,10 @@ import { WorkspaceMenu } from "./WorkspaceMenu";
 
 const railIconSize = 24;
 
-export function WorkspaceNavigator({ sectionId, onSelectSection, onOpen }: {
+export function WorkspaceNavigator({ sectionId, onSelectSection, onOpen, onUpdateTarget }: {
   sectionId?: string;
   onSelectSection: (id: string) => void;
+  onUpdateTarget: (target: WorkspaceTarget) => void;
   onOpen: (target: WorkspaceTarget) => void;
 }) {
   const sidebar = useContext(WorkspaceSidebar);
@@ -41,7 +42,7 @@ export function WorkspaceNavigator({ sectionId, onSelectSection, onOpen }: {
       <aside id="workspace-sidebar" className="workbench-sidebar" hidden={!sidebar.visible}>
         {workspaceSections.filter(({ id }) => visitedSections.includes(id)).map((section) => (
           <ScrollArea key={section.id} hidden={section.id !== sectionId}>
-            {section.Panel ? <section.Panel /> : <WorkspaceMenu section={section} onOpen={onOpen} />}
+            {section.Panel ? <section.Panel /> : <WorkspaceMenu section={section} onOpen={onOpen} onUpdateTarget={onUpdateTarget} />}
           </ScrollArea>
         ))}
       </aside>
