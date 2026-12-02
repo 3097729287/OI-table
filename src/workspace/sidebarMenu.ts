@@ -8,6 +8,7 @@ export interface SidebarRowProps {
   target: WorkspaceTarget;
   depth: number;
   selectedEntry?: string;
+  onUpdateTarget: (target: WorkspaceTarget) => void;
   onOpen: (target: WorkspaceTarget) => void;
 }
 

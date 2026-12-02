@@ -8,10 +8,11 @@ import { workspaceViews } from "./views";
 
 interface WorkspaceMenuProps {
   section: SidebarMenuSection;
+  onUpdateTarget: (target: WorkspaceTarget) => void;
   onOpen: (target: WorkspaceTarget) => void;
 }
 
-export function WorkspaceMenu({ section, onOpen }: WorkspaceMenuProps) {
+export function WorkspaceMenu({ section, onOpen, onUpdateTarget }: WorkspaceMenuProps) {
   const menuId = useId();
   const [expandedGroups, setExpandedGroups] = useState<Partial<Record<string, boolean>>>({});
   const [selectedEntry, setSelectedEntry] = useState<string>();
@@ -55,7 +56,7 @@ export function WorkspaceMenu({ section, onOpen }: WorkspaceMenuProps) {
           const id = workspaceTabId(target);
           if (item.Row) {
             return <item.Row key={id} title={title} target={target} depth={depth}
-              onOpen={openEntry} selectedEntry={selectedEntry} />;
+              onOpen={openEntry} onUpdateTarget={onUpdateTarget} selectedEntry={selectedEntry} />;
           }
 
           return (

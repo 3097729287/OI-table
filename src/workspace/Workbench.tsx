@@ -331,12 +331,16 @@ export function Workbench() {
     dispatch({ type: "select", tabId: id });
   }
 
-  function openTarget(target: WorkspaceTarget) {
+  function changeTarget(target: WorkspaceTarget, type: "open" | "updateTarget") {
     const view = workspaceViews.get(target.id);
     if (!view) return;
     const id = workspaceTabId(target, view.singleton);
-    revealTab(id);
-    dispatch({ type: "open", tabId: id, target });
+    if (type === "open") revealTab(id);
+    dispatch({ type, tabId: id, target });
+  }
+
+  function openTarget(target: WorkspaceTarget) {
+    changeTarget(target, "open");
   }
 
   function dismissTabMenu(restoreFocus: boolean) {
@@ -383,7 +387,8 @@ export function Workbench() {
     <main ref={sidebarResize.workbench} className="workbench"
       data-sidebar-resizing={sidebarResize.resizing}
       style={{ "--sidebar-width": `${sidebar.visible ? sidebarResize.width : 0}px` } as CSSProperties}>
-      <WorkspaceNavigator sectionId={sidebarSection} onSelectSection={setSidebarSection} onOpen={openTarget} />
+      <WorkspaceNavigator sectionId={sidebarSection} onSelectSection={setSidebarSection} onOpen={openTarget}
+        onUpdateTarget={(target) => changeTarget(target, "updateTarget")} />
       {sidebar.visible && (
         <div className="workbench-sidebar-resizer" role="separator" tabIndex={0}
           aria-orientation="vertical" aria-controls="workspace-sidebar" aria-label={t("resizeSidebar")}
