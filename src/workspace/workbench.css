@@ -283,17 +283,17 @@
   pointer-events: none;
 }
 
-:is(.workbench-pane, .workbench-dock-preview) {
+:is(.workbench-pane, .pane-drop-preview) {
   position: absolute;
-  inset-inline-start: var(--pane-x);
-  inset-block-start: var(--pane-y);
-  inline-size: var(--pane-width);
-  block-size: var(--pane-height);
   transition: inset-inline-start var(--workspace-motion), inset-block-start var(--workspace-motion),
     inline-size var(--workspace-motion), block-size var(--workspace-motion);
 }
 
 .workbench-pane {
+  inset-inline-start: var(--pane-x);
+  inset-block-start: var(--pane-y);
+  inline-size: var(--pane-width);
+  block-size: var(--pane-height);
   display: grid;
   grid-template: min(var(--pane-tabs-height), 100%) minmax(0, 1fr) / minmax(0, 1fr);
   overflow: clip;
@@ -399,8 +399,8 @@
   color: var(--text-color);
 }
 
-.workbench-dock-preview {
-  z-index: 2;
+.pane-drop-preview {
+  z-index: 3;
   border: 1px dashed var(--workbench-accent);
   background: var(--split-preview-background);
   pointer-events: none;

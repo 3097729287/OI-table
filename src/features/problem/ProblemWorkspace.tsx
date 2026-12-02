@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSS
 import { PanelHost } from "../../workspace/PanelHost";
 import { t } from "../../i18n";
 import { Scrollbar } from "../../shared/ui/Scrollbar";
+import { PaneDropPreview } from "../../workspace/PaneDropPreview";
 import { PaneSeparator } from "../../workspace/PaneSeparator";
 import { registerTabCommands } from "../../shared/ui/tabCommands";
 import { collectWorkspaceFrames, paneMeetsMinimumSize, previewBounds, workspaceReducer,
@@ -177,8 +178,6 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
   const drag = useTabDrag(dropTab, frameByPane,
     (action, bounds) => docking ? previewBounds(layout, action, size, bounds) : undefined, hitProblemTab);
   const placed = drag.destination?.type === "place" ? drag.destination.placement : undefined;
-  const preview = drag.destination?.type === "split" ? drag.destination.bounds
-    : drag.destination?.type === "content" ? frameByPane.get(drag.destination.pane)?.bounds : undefined;
 
   return (
     <div ref={canvas} className="problem-workspace" data-problem-workspace data-problem-tab-dragging={drag.draggedTabId !== undefined}
@@ -231,7 +230,7 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
       {split && wideSplits.map((frame) => <PaneSeparator className="problem-workspace__separator" focusOnPointerDown key={`${frame.id}:${frame.primaryPane}`}
         frame={frame} labels={labels} controls={stripId(frame.primaryPane)}
         onResize={(ratio) => dispatch({ type: "resize", frame, ratio })} />)}
-      {preview && <div className="problem-workspace__preview" style={position(preview)} aria-hidden="true" />}
+      <PaneDropPreview destination={drag.destination} frames={frameByPane} />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   type LayoutAction, type Pane, type PaneBounds, type PaneFrame, type PaneId, type PaneSize, type TabCloseScope,
   type WorkspaceTarget,
 } from "./layout";
+import { PaneDropPreview } from "./PaneDropPreview";
 import { PaneSeparator } from "./PaneSeparator";
 import { WorkspaceSidebar } from "./sidebar";
 import { workspaceSections } from "./sidebarMenu";
@@ -311,9 +312,6 @@ export function Workbench() {
   const previewSplit = useCallback((action: Extract<LayoutAction, { type: "split" }>, bounds: PaneBounds) =>
     previewBounds(layout, action, size, bounds), [layout, size]);
   const drag = useTabDrag(dispatchDrag, frameByPane, previewSplit, hitWorkbenchTab);
-  const destination = drag.destination;
-  const dockPreview = destination?.type === "split" ? destination.bounds
-    : destination?.type === "content" ? frameByPane.get(destination.pane)?.bounds : undefined;
   const sidebar = useContext(WorkspaceSidebar);
   const sidebarResize = useSidebarResize(sidebar.visible);
   const tabMenuPane = tabMenu ? frameByPane.get(tabMenu.pane)?.pane : undefined;
@@ -436,10 +434,7 @@ export function Workbench() {
               key={`${split.id}:${split.primaryPane}`} frame={split} controls={`workbench-tabs-${split.primaryPane}`}
               onResize={(ratio) => dispatch({ type: "resize", frame: split, ratio })} />
           ))}
-          {dockPreview && (
-            <div className="workbench-dock-preview" style={position(dockPreview, size)}
-              aria-hidden="true" />
-          )}
+          <PaneDropPreview destination={drag.destination} frames={frameByPane} />
         </div>
       ) : (
         <div className="workbench-empty-mark" aria-hidden="true" />

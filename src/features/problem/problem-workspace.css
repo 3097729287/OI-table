@@ -153,11 +153,3 @@
 .problem-workspace[data-problem-tab-dragging="true"] > .problem-workspace__separator {
   pointer-events: none;
 }
-
-.problem-workspace__preview {
-  position: absolute;
-  z-index: 3;
-  border: 1px dashed var(--accent-color);
-  background: var(--split-preview-background);
-  pointer-events: none;
-}
