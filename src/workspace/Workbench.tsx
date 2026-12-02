@@ -16,7 +16,7 @@ import { PaneSeparator } from "./PaneSeparator";
 import { WorkspaceSidebar } from "./sidebar";
 import { workspaceSections } from "./sidebarMenu";
 import { useSidebarResize } from "./useSidebarResize";
-import { hitWorkbenchTab, useTabDrag } from "./useTabDrag";
+import { useTabDrag, type TabHitTest } from "./useTabDrag";
 import { workspaceViews, type WorkspaceView } from "./views";
 import { WorkspaceNavigator } from "./WorkspaceNavigator";
 import "./workbench.css";
@@ -29,6 +29,19 @@ interface TabMenuAnchor {
   x: number;
   y: number;
 }
+
+const hitWorkbenchTab: TabHitTest = (container, { clientX, clientY }) => {
+  const target = container.ownerDocument.elementFromPoint(clientX, clientY);
+  const region = target?.closest<HTMLElement>("[data-tablist-pane], [data-drop-pane]");
+  if (!target || !region || !container.contains(region)) return null;
+  const strip = region.dataset.tablistPane !== undefined;
+  const tab = strip ? target.closest<HTMLElement>("[data-tab-view]") : null;
+  return {
+    region, strip, pane: (region.dataset.tablistPane ?? region.dataset.dropPane) as PaneId,
+    viewport: strip ? region.querySelector<HTMLElement>("[data-tab-scrollport]") : null,
+    tab, anchor: tab?.dataset.tabView,
+  };
+};
 
 function position(bounds: PaneBounds, size: PaneSize) {
   return {

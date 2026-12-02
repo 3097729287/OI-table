@@ -1,18 +1,6 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
-import type { LayoutAction, PaneBounds, PaneFrame, PaneId, SplitEdge, TabDestination } from "./layout";
-
-type SplitAction = Extract<LayoutAction, { type: "split" }>;
-type PreviewSplit = (action: SplitAction, targetBounds: PaneBounds) => PaneBounds | undefined;
-
-type DragDestination =
-  | { type: "place"; placement: TabDestination }
-  | { type: "content"; pane: PaneId }
-  | { type: "split"; pane: PaneId; edge: SplitEdge; bounds: PaneBounds };
-
-interface DragPoint {
-  clientX: number;
-  clientY: number;
-}
+import type { LayoutAction, PaneFrame, PaneId } from "./layout";
+import { edgeScrollVelocity, splitAt, type DragDestination, type DragPoint, type PreviewSplit } from "./tabDragGeometry";
 
 export interface TabDropHit {
   pane: PaneId;
@@ -35,19 +23,6 @@ interface DragSession {
 
 export type TabHitTest = (container: HTMLElement, point: DragPoint) => TabDropHit | null;
 
-export const hitWorkbenchTab: TabHitTest = (container, { clientX, clientY }) => {
-  const target = container.ownerDocument.elementFromPoint(clientX, clientY);
-  const region = target?.closest<HTMLElement>("[data-tablist-pane], [data-drop-pane]");
-  if (!target || !region || !container.contains(region)) return null;
-  const strip = region.dataset.tablistPane !== undefined;
-  const tab = strip ? target.closest<HTMLElement>("[data-tab-view]") : null;
-  return {
-    region, strip, pane: (region.dataset.tablistPane ?? region.dataset.dropPane) as PaneId,
-    viewport: strip ? region.querySelector<HTMLElement>("[data-tab-scrollport]") : null,
-    tab, anchor: tab?.dataset.tabView,
-  };
-};
-
 function edgeScrollAt(hit: TabDropHit | null, { clientX, clientY }: DragPoint) {
   const viewport = hit?.viewport;
   if (!viewport) return null;
@@ -55,43 +30,8 @@ function edgeScrollAt(hit: TabDropHit | null, { clientX, clientY }: DragPoint) {
   const limit = viewport.scrollWidth - viewport.clientWidth;
   if (limit <= 0) return null;
 
-  const bounds = viewport.getBoundingClientRect();
-  if (clientY < bounds.top || clientY >= bounds.bottom) return null;
-  const left = clientX - bounds.left;
-  const right = bounds.right - clientX;
-  const distance = Math.min(left, right);
-  // Keep a neutral middle area even in a narrow split pane.
-  const edgeWidth = Math.min(40, bounds.width / 4);
-  if (distance < 0 || distance >= edgeWidth) return null;
-
-  const direction = left < right ? -1 : 1;
-  if (direction < 0 ? viewport.scrollLeft <= 0 : viewport.scrollLeft >= limit) return null;
-
-  return { viewport, direction, speed: 160 + 560 * (1 - distance / edgeWidth) };
-}
-
-function splitAt(
-  rect: DOMRect,
-  { clientX, clientY }: DragPoint,
-  targetBounds: PaneBounds,
-  action: Omit<SplitAction, "edge">,
-  previewSplit: PreviewSplit,
-): Extract<DragDestination, { type: "split" }> | undefined {
-  const horizontal = (clientX - rect.left) / rect.width;
-  const vertical = (clientY - rect.top) / rect.height;
-  const distances = { left: horizontal, right: 1 - horizontal, top: vertical, bottom: 1 - vertical };
-  let closest: Extract<DragDestination, { type: "split" }> | undefined;
-  let threshold = 0.24;
-  for (const edge of ["left", "right", "top", "bottom"] as const) {
-    if (distances[edge] < threshold) {
-      const bounds = previewSplit({ ...action, edge }, targetBounds);
-      if (bounds) {
-        threshold = distances[edge];
-        closest = { type: "split", pane: action.target, edge, bounds };
-      }
-    }
-  }
-  return closest;
+  const velocity = edgeScrollVelocity(viewport.getBoundingClientRect(), { clientX, clientY }, viewport.scrollLeft, limit);
+  return velocity ? { viewport, velocity } : null;
 }
 
 function destinationAt(
@@ -196,11 +136,11 @@ export function useTabDrag(
         return;
       }
 
-      const { viewport, direction, speed } = edge;
+      const { viewport, velocity } = edge;
       const previousOffset = viewport.scrollLeft;
       // Bound long frames and keep the step above the scroll offset's pixel rounding.
-      const step = Math.max(1, Math.round(speed * Math.min(time - previousTime, 32) / 1000));
-      viewport.scrollLeft += direction * step;
+      const step = Math.max(1, Math.round(Math.abs(velocity) * Math.min(time - previousTime, 32) / 1000));
+      viewport.scrollLeft += Math.sign(velocity) * step;
       updateDestination(hitAt(container, drag.point), drag);
       if (viewport.scrollLeft !== previousOffset) scheduleScroll(container, time);
     });

@@ -4,7 +4,7 @@ import { t } from "../../i18n";
 import { Scrollbar } from "../../shared/ui/Scrollbar";
 import { SplitSeparator } from "../../shared/ui/SplitSeparator";
 import { registerTabCommands } from "../../shared/ui/tabCommands";
-import { collectWorkspaceFrames, previewBounds, workspaceReducer,
+import { collectWorkspaceFrames, paneMeetsMinimumSize, previewBounds, workspaceReducer,
   type LayoutAction, type Pane, type PaneBounds, type PaneFrame, type PaneId, type PaneSize, type SplitFrame } from "../../workspace/layout";
 import { createProblemWorkspaceLayout, type ProblemWorkspaceTabId } from "./problemWorkspaceLayout";
 import { useTabDrag, type TabHitTest } from "../../workspace/useTabDrag";
@@ -131,8 +131,7 @@ export function ProblemWorkspace({ tabs, enabled, labels, actions, activate, onS
   const wideByTab = useMemo(() => new Map(widePanes.flatMap((frame) =>
     frame.pane.tabs.map((tab) => [tab, frame.pane] as const))), [widePanes]);
   const focused = widePanes.find(({ pane }) => pane.id === layout.focused)?.pane.active;
-  const docking = enabled && size.width >= minimumWorkspaceWidth && widePanes.every(({ bounds }) =>
-    bounds.width >= 128 - 1e-6 && bounds.height >= 112 - 1e-6);
+  const docking = enabled && size.width >= minimumWorkspaceWidth && widePanes.every(({ bounds }) => paneMeetsMinimumSize(bounds));
   const split = docking && widePanes.length > 1;
   const frames = useMemo<PaneFrame[]>(() => {
     if (docking || !focused) return widePanes;

@@ -286,6 +286,10 @@ export function collectWorkspaceFrames(root: PaneNode | null, size: PaneSize): {
   return { panes, splits };
 }
 
+export function paneMeetsMinimumSize({ width, height }: PaneSize) {
+  return width >= minimumPaneSize.width - 1e-6 && height >= minimumPaneSize.height - 1e-6;
+}
+
 export function previewBounds(
   layout: Layout, action: Extract<LayoutAction, { type: "split" }>, size: PaneSize, targetBounds: PaneBounds,
 ): PaneBounds | undefined {
@@ -293,8 +297,7 @@ export function previewBounds(
   if (next === layout) return;
 
   const { panes } = collectWorkspaceFrames(next.root, size);
-  const fits = panes.every(({ bounds }) => bounds.width >= minimumPaneSize.width - 1e-6 &&
-    bounds.height >= minimumPaneSize.height - 1e-6);
+  const fits = panes.every(({ bounds }) => paneMeetsMinimumSize(bounds));
   if (!fits) return;
 
   const { axis, leading } = splitDirection(action.edge);
