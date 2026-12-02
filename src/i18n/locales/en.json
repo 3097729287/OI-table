@@ -32,7 +32,6 @@
   "libraryManagementLoading": "Loading libraries…",
   "libraryManagementLoadFailed": "Could not load the problem libraries.",
   "libraryManagementEmpty": "No problem libraries are installed.",
-  "libraryManagementRetry": "Retry",
   "libraryManagementErrorDetails": "Error details",
   "libraryManagementColumnLibrary": "Library",
   "libraryManagementColumnOrganizer": "Organizer",

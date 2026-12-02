@@ -5,19 +5,8 @@
   overflow-wrap: anywhere;
 }
 
-.problem-preview__retry {
+.problem-preview > .status-message + button {
   margin-block-start: var(--space-sm);
-  padding: 4px var(--space-sm);
-  border: 1px solid var(--control-border);
-  border-radius: 4px;
-  background: var(--sidebar-background);
-  color: var(--text-color);
-  font: inherit;
-  font-size: var(--ui-font-size-control);
-}
-
-.problem-preview__retry:hover {
-  background: var(--navigation-hover);
 }
 
 .problem-detail {

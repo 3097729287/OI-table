@@ -81,24 +81,24 @@
   touch-action: none;
 }
 
-:is(.workspace-rail, .workbench-sidebar, .pane-toolbar) button {
+:is(.workspace-rail, .workbench-sidebar, .pane-toolbar) button:where(:not(.ui-field)) {
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
 }
 
-:is(.workspace-rail, .workbench-sidebar, .pane-toolbar) button:enabled {
+:is(.workspace-rail, .workbench-sidebar, .pane-toolbar) button:where(:not(.ui-field)):enabled {
   cursor: pointer;
 }
 
 .workspace-rail button[aria-pressed="false"]:hover,
-.workbench-sidebar button:hover {
+.workbench-sidebar button:where(:not(.ui-field)):hover {
   background: var(--navigation-hover);
   color: var(--text-color);
 }
 
-.workbench-sidebar button {
+.workbench-sidebar button:where(:not(.ui-field)) {
   display: flex;
   align-items: center;
   gap: var(--space-sm);

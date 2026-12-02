@@ -32,7 +32,6 @@
   "libraryManagementLoading": "正在載入題庫…",
   "libraryManagementLoadFailed": "無法載入題庫清單。",
   "libraryManagementEmpty": "目前沒有已安裝的題庫。",
-  "libraryManagementRetry": "重試",
   "libraryManagementErrorDetails": "錯誤詳細資料",
   "libraryManagementColumnLibrary": "題庫",
   "libraryManagementColumnOrganizer": "整理者",

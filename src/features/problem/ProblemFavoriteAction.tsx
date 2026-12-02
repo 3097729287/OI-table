@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "../../i18n";
+import { RetryButton } from "../../shared/ui/RetryButton";
 import { Icon } from "../../shared/Icon";
 import {
   collectionName, getPersonalMemberships, getPersonalRevision, setPersonalMembership, usePersonalCollections, usePersonalRevision,
@@ -99,9 +100,7 @@ function FavoriteGroups({ popoverId, favoriteIds, loadFailed, pending, saveFaile
         {failed || loadFailed ? (
           <div className="problem-collections-popover__error">
             <StatusMessage state="error">{t("personalCollectionLoadFailed")}</StatusMessage>
-            <button type="button" className="ui-field" onClick={() => { if (failed) retryCollections(); if (loadFailed) retry(); }}>
-              {t("retry")}
-            </button>
+            <RetryButton onRetry={() => { if (failed) retryCollections(); if (loadFailed) retry(); }} />
           </div>
         ) : !collections || !favoriteIds ? <StatusMessage state="loading">{t("libraryNavigationLoading")}</StatusMessage>
           : collections.length === 0 && !creating ? <StatusMessage state="empty">{t("personalCollectionEmpty")}</StatusMessage>

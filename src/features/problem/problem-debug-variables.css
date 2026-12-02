@@ -109,8 +109,7 @@
   transform: rotate(90deg);
 }
 
-.problem-debug__variables button.problem-debug-variable__toggle[aria-disabled="true"],
-.problem-debug__variables button.problem-debug-variable__retry[aria-disabled="true"] {
+.problem-debug__variables button.problem-debug-variable__toggle[aria-disabled="true"] {
   cursor: default;
 }
 
@@ -154,12 +153,6 @@
   color: var(--muted-color);
   font-family: var(--ui-font-family);
   white-space: normal;
-}
-
-.problem-debug__variables button.problem-debug-variable__retry {
-  inline-size: auto;
-  padding-inline: 4px;
-  color: var(--accent-color);
 }
 
 .problem-debug-variable-tooltip,

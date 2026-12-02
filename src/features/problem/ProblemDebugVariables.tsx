@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../../i18n";
+import { RetryButton } from "../../shared/ui/RetryButton";
 import { Icon } from "../../shared/Icon";
 import { ScrollArea } from "../../shared/ui/ScrollArea";
 import "../../shared/ui/floating-surface.css";
@@ -227,10 +228,7 @@ function VariableChildren({ reference, expanded, context, grouped }: {
       {failed && (
         <div className="problem-debug-variable__status">
           <p role="status">{t("problemDebugVariableLoadFailed")}</p>
-          <button type="button" className="problem-debug-variable__retry" aria-disabled={!canInspect || undefined}
-            onClick={() => { if (canInspect) setBranch((previous) => ({ ...previous, error: undefined })); }}>
-            {t("retry")}
-          </button>
+          <RetryButton disabled={!canInspect} onRetry={() => setBranch((previous) => ({ ...previous, error: undefined }))} />
         </div>
       )}
     </div>

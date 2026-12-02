@@ -32,7 +32,6 @@
   "libraryManagementLoading": "正在加载题库…",
   "libraryManagementLoadFailed": "无法加载题库列表。",
   "libraryManagementEmpty": "暂无已安装的题库。",
-  "libraryManagementRetry": "重试",
   "libraryManagementErrorDetails": "错误详情",
   "libraryManagementColumnLibrary": "题库",
   "libraryManagementColumnOrganizer": "整理者",
