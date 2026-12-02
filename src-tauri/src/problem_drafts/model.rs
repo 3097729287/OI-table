@@ -2,7 +2,7 @@ use std::{borrow::Cow, iter::Peekable, str::CharIndices};
 
 use serde::{Deserialize, Serialize};
 
-use crate::editor_run::EditorLanguage;
+use crate::editor::EditorLanguage;
 
 use super::{ProblemDraftError, Result, MAX_DRAFT_BYTES, MAX_SAFE_INTEGER};
 

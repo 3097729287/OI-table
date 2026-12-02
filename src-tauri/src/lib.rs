@@ -1,5 +1,6 @@
 use tauri::Manager;
 
+mod editor;
 mod editor_debug;
 mod editor_run;
 mod external_editor;

@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, path::Path, sync::Mutex, time::Instant};
 
-use crate::editor_run::{find_cpp, find_program};
+use crate::editor::toolchain::{find_cpp, find_program};
 
 use super::{
     compile_cpp, hidden_command, ActiveDebug, DebugAction, DebugError, DebugFrame,

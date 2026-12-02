@@ -6,7 +6,7 @@ use std::{
 
 use serde_json::{json, Value};
 
-use crate::{editor_run::EditorLanguage, storage::Storage};
+use crate::{editor::EditorLanguage, storage::Storage};
 
 use super::{journal::SHARED_JOURNAL, *};
 
