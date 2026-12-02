@@ -39,11 +39,6 @@
   overscroll-behavior: contain;
 }
 
-.problem-collections-popover__body > .scrollbar[data-overflow="true"] {
-  opacity: 1;
-  pointer-events: auto;
-}
-
 .problem-collections-popover__items {
   margin: 0;
   padding: 0;
