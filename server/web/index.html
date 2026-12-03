@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>云端题库 · OI-table</title>
+    <link rel="stylesheet" href="/assets/styles.css">
+    <script type="module" src="/assets/main.js"></script>
+  </head>
+  <body>
+    <header class="titlebar">
+      <span class="brand">OI-table</span>
+      <span class="titlebar__section">云端题库</span>
+      <a href="/docs">API 文档</a>
+      <button id="logout" type="button">退出登录</button>
+    </header>
+
+    <main>
+      <header class="page-header">
+        <h1>题库管理</h1>
+        <div class="actions">
+          <button type="button" id="refresh">刷新</button>
+          <button type="button" id="open-upload" class="primary">上传或更新 ZIP</button>
+        </div>
+      </header>
+      <p id="notice" class="message" role="status" hidden></p>
+      <div class="workspace">
+        <section class="catalog" aria-labelledby="catalog-heading">
+          <div class="section-header">
+            <h2 id="catalog-heading">全部题库</h2>
+            <span id="catalog-count" class="muted"></span>
+          </div>
+          <input id="filter" type="search" aria-label="搜索题库" placeholder="搜索名称、ID 或整理者">
+          <div id="catalog-list" class="catalog__list" aria-label="题库列表"></div>
+          <p id="catalog-status" class="muted" role="status">正在读取题库…</p>
+        </section>
+        <section class="details" aria-labelledby="detail-heading">
+          <div class="section-header">
+            <h2 id="detail-heading">题库详情</h2>
+            <button type="button" id="open-delete" class="danger-text" hidden>删除题库</button>
+          </div>
+          <div id="detail-body"></div>
+          <div id="plan" class="plan"></div>
+        </section>
+      </div>
+    </main>
+
+    <dialog id="upload-dialog" aria-labelledby="upload-heading">
+      <form id="upload-form">
+        <header class="dialog__header"><h2 id="upload-heading">上传或更新 ZIP</h2></header>
+        <div class="dialog__body">
+          <label>题包 <input required type="file" id="package" accept=".zip,application/zip"></label>
+          <p class="muted">更新同一题库时，ZIP 内的发行版本必须高于当前版本。</p>
+          <p id="upload-status" class="message" role="status" hidden></p>
+        </div>
+        <footer class="dialog__actions">
+          <button type="button" data-cancel>取消</button>
+          <button type="submit" class="primary">发布题库</button>
+        </footer>
+      </form>
+    </dialog>
+
+    <dialog id="delete-dialog" aria-labelledby="delete-heading">
+      <form id="delete-form">
+        <header class="dialog__header"><h2 id="delete-heading">删除题库</h2></header>
+        <div class="dialog__body">
+          <p id="delete-target"></p>
+          <p id="delete-status" class="message" role="status" hidden></p>
+          <div id="delete-impact" hidden></div>
+        </div>
+        <footer class="dialog__actions">
+          <button type="button" data-cancel>取消</button>
+          <button type="submit" id="delete-preview">查看删除影响</button>
+          <button type="button" id="delete-confirm" class="danger" hidden>永久删除</button>
+        </footer>
+      </form>
+    </dialog>
+  </body>
+</html>
