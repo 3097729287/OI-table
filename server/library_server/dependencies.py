@@ -36,38 +36,66 @@ def validate_graph(catalog, roots):
     walk(catalog, roots, lambda *_: None)
 
 
-def install_plan(catalog, library_id):
+def downloadable_catalog(catalog):
+    available = {}
+    for library_id in walk(catalog, catalog, lambda *_: None):
+        library = catalog[library_id]
+        if library["enabled"] and all(
+            dependency["libraryId"] in available
+            and available[dependency["libraryId"]]["releaseVersion"] >= dependency["minReleaseVersion"]
+            for dependency in library["dependencies"]
+        ):
+            available[library_id] = library
+    return available
+
+
+def install_plan(catalog, library_ids):
     missing = []
 
     def check(required_by, dependency, available):
         version = available["releaseVersion"] if available is not None else None
-        if version is None or version < dependency["minReleaseVersion"]:
-            missing.append({
-                **dependency,
-                "requiredBy": required_by,
-                "availableReleaseVersion": version,
-                "reason": "missing" if version is None else "outdated",
-            })
+        if available is None:
+            reason = "missing"
+        elif not available["enabled"]:
+            reason = "paused"
+        elif version < dependency["minReleaseVersion"]:
+            reason = "outdated"
+        else:
+            return
+        missing.append({
+            **dependency,
+            "requiredBy": required_by,
+            "availableReleaseVersion": version,
+            "reason": reason,
+        })
 
-    order = walk(catalog, [library_id], check)
+    order = walk(catalog, library_ids, check)
+    if any(not catalog[library_id]["enabled"] for library_id in library_ids):
+        message = "所选题包已暂停下载。"
+    elif any(item["reason"] == "paused" for item in missing):
+        message = "有前置题包已暂停下载。"
+    elif missing:
+        message = "缺少前置题库，或现有前置题库版本过低。"
+    else:
+        message = None
     return {
-        "ready": not missing,
-        "message": "可按顺序下载并安装。" if not missing else "缺少前置题库，或现有前置题库版本过低。",
+        "ready": message is None,
+        "message": message or "可按顺序下载并安装。",
         "missingPrerequisites": missing,
-        "installationOrder": [] if missing else [catalog[item] for item in order],
+        "installationOrder": [] if message else [catalog[item] for item in order],
     }
 
 
-def dependents(catalog, library_id):
+def dependents(catalog, *library_ids):
     reverse = defaultdict(list)
     for metadata in catalog.values():
         for dependency in metadata["dependencies"]:
             reverse[dependency["libraryId"]].append(metadata["libraryId"])
-    affected = {library_id}
-    pending = [library_id]
+    affected = set(library_ids)
+    pending = list(library_ids)
     while pending:
         for dependent in reverse[pending.pop()]:
             if dependent not in affected:
                 affected.add(dependent)
                 pending.append(dependent)
-    return sorted(affected - {library_id})
+    return sorted(affected.difference(library_ids))

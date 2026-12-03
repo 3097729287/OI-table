@@ -12,11 +12,12 @@ const plan = $("plan");
 const notice = $("notice");
 const refresh = $("refresh");
 const openDelete = $("open-delete");
+const toggleDownload = $("toggle-download");
 
 let libraries = [];
 let selectedId;
 let catalogRequest;
-let planRequest;
+let selectionRequest;
 
 function selectedLibrary() {
   return libraries.find(library => library.libraryId === selectedId);
@@ -44,21 +45,27 @@ async function select(libraryId) {
   highlightSelection();
   renderDetails(details, library);
   openDelete.hidden = !library;
-  planRequest?.abort();
+  toggleDownload.hidden = !library;
+  if (library) toggleDownload.textContent = library.enabled ? "暂停下载" : "恢复下载";
+  selectionRequest?.abort();
   plan.replaceChildren();
   if (!library) return;
   const request = new AbortController();
-  planRequest = request;
+  selectionRequest = request;
   plan.append(element("p", "正在检查前置题库…", "muted"));
-  try {
-    const result = await api.installPlan(libraryId, request.signal);
-    if (!request.signal.aborted) renderPlan(plan, result, saveZip);
-  } catch (error) {
-    if (request.signal.aborted) return;
+  const [detailResult, planResult] = await Promise.allSettled([
+    api.adminLibrary(libraryId, request.signal),
+    api.adminInstallPlan(libraryId, request.signal),
+  ]);
+  if (request.signal.aborted) return;
+  if (detailResult.status === "fulfilled") renderDetails(details, detailResult.value);
+  else details.append(element("p", detailResult.reason.message, "error"));
+  if (planResult.status === "fulfilled") renderPlan(plan, planResult.value, saveZip);
+  else {
     const retry = element("button", "重试");
     retry.type = "button";
     retry.addEventListener("click", () => select(libraryId));
-    plan.replaceChildren(element("p", error.message, "error"), retry);
+    plan.replaceChildren(element("p", planResult.reason.message, "error"), retry);
   }
 }
 
@@ -69,7 +76,7 @@ async function loadLibraries(preferred) {
   refresh.disabled = true;
   try {
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]);
-    const { libraries: result } = await api.listLibraries(signal);
+    const { libraries: result } = await api.listAdminLibraries(signal);
     if (request.signal.aborted) return;
     libraries = result;
     renderCatalog();
@@ -164,11 +171,12 @@ uploadForm.addEventListener("submit", event => {
     return;
   }
   void inProgress(uploadForm, uploadStatus, "正在校验并保存题包…", async () => {
-    const { created, library } = await api.publish(zip);
+    const { created, library, libraries = [library] } = await api.publish(zip);
     uploadDialog.close();
     filter.value = "";
-    message(notice, `${created ? "已发布" : "已保存"} ${libraryName(library)} v${library.releaseVersion}。`, "success");
-    await loadLibraries(library.libraryId);
+    const description = library ? `${libraryName(library)} v${library.releaseVersion}` : `${libraries.length} 个题包`;
+    message(notice, `${created ? "已发布" : "已保存"} ${description}。`, "success");
+    await loadLibraries(libraries[0].libraryId);
   });
 });
 
@@ -179,6 +187,23 @@ openDelete.addEventListener("click", () => {
   confirmState(null);
   message(deleteStatus, "");
   deleteDialog.showModal();
+});
+
+toggleDownload.addEventListener("click", async () => {
+  const library = selectedLibrary();
+  if (!library) return;
+  toggleDownload.disabled = true;
+  try {
+    const updated = await api.setDownloadEnabled(library.libraryId, !library.enabled);
+    const status = !updated.enabled ? "已暂停下载" : updated.available ? "已恢复下载" : "已开启下载，等待前置题包可用";
+    message(notice, `${libraryName(updated)}${status}。`, "success");
+    await loadLibraries(selectedId);
+  } catch (error) {
+    if (error.status === 401) window.location.replace("/login");
+    else message(notice, error.message, "error");
+  } finally {
+    toggleDownload.disabled = false;
+  }
 });
 
 deleteForm.addEventListener("submit", event => {
