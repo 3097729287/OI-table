@@ -5,6 +5,7 @@ import type { WorkspaceViewOptions, WorkspaceViewProps, WorkspaceViewVariant } f
 import AppearanceSection from "./appearance/section";
 import DiagnosticsSection from "./diagnostics/section";
 import EditorSection from "./editor/section";
+import LibraryServerSection from "./library-server/section";
 import RunDebugSection from "./run-debug/section";
 import ShortcutsSection from "./shortcuts/section";
 import { SettingsPage } from "./SettingsPage";
@@ -30,6 +31,7 @@ export const workspaceView = {
     shortcuts: { params: { group: "shortcuts" }, title: "shortcutSettings", Section: ShortcutsSection },
     runDebug: { params: { group: "run-debug" }, title: "runAndDebug", icon: "run", Section: RunDebugSection },
     diagnostics: { params: { group: "diagnostics" }, title: "dataAndDiagnostics", icon: "activity", Section: DiagnosticsSection },
+    libraryServer: { params: { group: "library-server" }, title: "libraryServer", icon: "catalog", Section: LibraryServerSection },
   },
 } satisfies WorkspaceViewOptions<SettingsVariant>;
 

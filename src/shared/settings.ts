@@ -23,6 +23,7 @@ export interface AppSettings {
   editorFontSize: number;
   problemDoubleColumn: boolean;
   logMaxSizeMib: number;
+  libraryServerUrl: string;
   keybindings: ShortcutOverrides;
 }
 
