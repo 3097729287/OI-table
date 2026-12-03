@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 chrono = "0.4"
 env_filter = { version = "2", default-features = false, features = ["std"] }
 log = { version = "0.4", features = ["std"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 rolling-file = "0.2"
 rusqlite = { version = "0.40.2", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
@@ -23,11 +24,15 @@ sha2 = "0.10"
 sys-locale = "0.3.2"
 tauri = { version = "2", features = [] }
 tempfile = "3"
+zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
-zip = { version = "9.8.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std"] }
+webpki-roots = "1"
 
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"

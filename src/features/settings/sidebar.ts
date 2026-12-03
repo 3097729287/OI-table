@@ -16,6 +16,7 @@ export default {
         { kind: "view", viewId: "settings", variant: "shortcuts" },
         { kind: "view", viewId: "settings", variant: "runDebug" },
         { kind: "view", viewId: "settings", variant: "diagnostics" },
+        { kind: "view", viewId: "settings", variant: "libraryServer" },
       ],
     },
     {
@@ -24,6 +25,7 @@ export default {
       title: "settingsData",
       children: [
         { kind: "view", viewId: "library-management" },
+        { kind: "view", viewId: "library-download" },
       ],
     },
     {

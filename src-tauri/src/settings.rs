@@ -1,7 +1,7 @@
 use std::io;
 
 use serde_json::{Map, Value};
-use tauri::{App, AppHandle, Emitter, Manager, State};
+use tauri::{App, AppHandle, Emitter, Manager, State, Url};
 
 use crate::{logging, storage::Storage};
 
@@ -11,6 +11,7 @@ const THEME_KEY: &str = "theme";
 const LOG_MAX_SIZE_KEY: &str = "logMaxSizeMib";
 const EDITOR_DEFAULT_LANGUAGE_KEY: &str = "editorDefaultLanguage";
 const PROBLEM_DOUBLE_COLUMN_KEY: &str = "problemDoubleColumn";
+const LIBRARY_SERVER_URL_KEY: &str = "libraryServerUrl";
 const SYSTEM_LANGUAGE: &str = "system";
 const UI_LOCALES: &str = include_str!(concat!(env!("OUT_DIR"), "/ui-locales.txt"));
 const FONT_PRESETS: &[&str] = &["system", "yahei", "serif", "monospace", "fira-code"];
@@ -21,6 +22,7 @@ type Settings = Map<String, Value>;
 enum Rule {
     UiLanguage,
     Keybindings,
+    LibraryServerUrl,
     Choice {
         default: &'static str,
         alternatives: &'static [&'static [&'static str]],
@@ -90,6 +92,7 @@ const RULES: &[(&str, Rule)] = &[
         },
     ),
     (PROBLEM_DOUBLE_COLUMN_KEY, Rule::Boolean { default: true }),
+    (LIBRARY_SERVER_URL_KEY, Rule::LibraryServerUrl),
     (
         LOG_MAX_SIZE_KEY,
         Rule::Integer {
@@ -99,6 +102,28 @@ const RULES: &[(&str, Rule)] = &[
         },
     ),
 ];
+
+fn normalize_library_server_url(value: &Value) -> Option<String> {
+    let address = value.as_str()?.trim();
+    if address.is_empty() {
+        return Some(String::new());
+    }
+    let (scheme, remainder) = address.split_once("://")?;
+    let authority = remainder.split('/').next()?;
+    if !(scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https"))
+        || authority.is_empty()
+        || authority.contains('@')
+        || address.contains(['\\', '?', '#'])
+        || address
+            .chars()
+            .any(|character| character.is_whitespace() || character.is_control())
+    {
+        return None;
+    }
+    let parsed = Url::parse(address).ok()?;
+    parsed.host_str()?;
+    Some(parsed.as_str().trim_end_matches('/').to_owned())
+}
 
 fn normalize(mut settings: Settings) -> Settings {
     for (key, rule) in RULES {
@@ -122,6 +147,11 @@ fn normalize(mut settings: Settings) -> Settings {
                     })
                     .map(|(id, binding)| (id.clone(), binding.clone()))
                     .collect(),
+            )),
+            Rule::LibraryServerUrl => Some(Value::from(
+                current
+                    .and_then(normalize_library_server_url)
+                    .unwrap_or_default(),
             )),
             Rule::Choice {
                 default,
@@ -158,6 +188,14 @@ fn log_max_size(settings: &Settings) -> u32 {
         .unwrap_or(DEFAULT_LOG_MAX_SIZE_MIB)
 }
 
+pub(crate) fn library_server_url(storage: &Storage) -> io::Result<Option<Url>> {
+    let saved = storage.read::<Settings>(SETTINGS_FILE)?.unwrap_or_default();
+    Ok(saved
+        .get(LIBRARY_SERVER_URL_KEY)
+        .and_then(normalize_library_server_url)
+        .and_then(|value| Url::parse(&value).ok()))
+}
+
 pub fn startup_log_limit(app: &App) -> io::Result<u32> {
     let storage = app.state::<Storage>();
     Ok(log_max_size(&read_settings(&storage, None, || {})?))
@@ -192,6 +230,14 @@ fn save_settings(
     changes: Settings,
     notify: impl FnOnce(Option<u32>),
 ) -> io::Result<()> {
+    if let Some(value) = changes.get(LIBRARY_SERVER_URL_KEY) {
+        if normalize_library_server_url(value).is_none() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "Invalid library server URL",
+            ));
+        }
+    }
     let log_limit_changed = changes.contains_key(LOG_MAX_SIZE_KEY);
     storage.with_write_lock(|| {
         let mut settings = storage.read::<Settings>(SETTINGS_FILE)?.unwrap_or_default();
@@ -251,6 +297,44 @@ pub async fn update_settings(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn library_server_address_can_be_saved_and_cleared() -> io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let storage = Storage::new(directory.path().to_owned());
+        assert_eq!(
+            read_settings(&storage, None, || {})?[LIBRARY_SERVER_URL_KEY],
+            ""
+        );
+        let changes = |value| Settings::from_iter([(LIBRARY_SERVER_URL_KEY.to_owned(), value)]);
+        save_settings(
+            &storage,
+            changes(json!(" https://example.com/catalog/ ")),
+            |_| {},
+        )?;
+        for invalid in [
+            "file:///tmp",
+            "localhost:8080",
+            "https:///example.com",
+            "http://admin@example.com",
+            "https://example.com/?x=1",
+        ] {
+            let error =
+                save_settings(&storage, changes(json!(invalid)), |_| unreachable!()).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
+        }
+        let reopened = Storage::new(directory.path().to_owned());
+        assert_eq!(
+            read_settings(&reopened, None, || {})?[LIBRARY_SERVER_URL_KEY],
+            "https://example.com/catalog"
+        );
+        save_settings(&reopened, changes(json!("")), |_| {})?;
+        assert_eq!(
+            read_settings(&reopened, None, || {})?[LIBRARY_SERVER_URL_KEY],
+            ""
+        );
+        Ok(())
+    }
 
     #[test]
     fn defaults_migration_and_partial_updates_share_one_settings_file() -> io::Result<()> {

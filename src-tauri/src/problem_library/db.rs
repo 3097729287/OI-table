@@ -164,12 +164,21 @@ pub(super) fn install(connection: &mut Connection, package: Package) -> Result<I
     Ok(summary)
 }
 
-#[cfg(desktop)]
+#[cfg(any(desktop, test))]
 pub(super) fn install_batch(
     connection: &mut Connection,
     packages: Vec<Package>,
 ) -> Result<Vec<ImportSummary>> {
+    install_batch_checked(connection, packages, |_| Ok(()))
+}
+
+pub(super) fn install_batch_checked(
+    connection: &mut Connection,
+    packages: Vec<Package>,
+    check: impl FnOnce(&Connection) -> Result<()>,
+) -> Result<Vec<ImportSummary>> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    check(&transaction)?;
     let summaries = packages
         .into_iter()
         .map(|package| install_package(&transaction, package))

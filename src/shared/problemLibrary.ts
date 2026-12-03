@@ -71,6 +71,24 @@ export interface ProblemLibraryImport {
   replayed: boolean;
 }
 
+export interface CloudLibrary {
+  libraryId: string;
+  name: LocalizedProblemText;
+  releaseVersion: number;
+  problemCount: number;
+  sha256: string;
+}
+
+export interface CloudInstallPlan {
+  packages: CloudLibrary[];
+  missingPrerequisites: {
+    requiredBy: string;
+    libraryId: string;
+    minReleaseVersion: number;
+    availableReleaseVersion: number | null;
+  }[];
+}
+
 export interface LibraryProblemQuery {
   libraryId?: string;
   archiveId?: string;
@@ -149,6 +167,18 @@ export function importProblemLibrariesFromPath(path: string) {
 
 export function listProblemLibraries() {
   return invoke<ProblemLibrary[]>("list_problem_libraries");
+}
+
+export function listCloudProblemLibraries() {
+  return invoke<CloudLibrary[]>("list_cloud_problem_libraries");
+}
+
+export function planCloudProblemLibrary(libraryId: string) {
+  return invoke<CloudInstallPlan>("plan_cloud_problem_library", { libraryId });
+}
+
+export function downloadCloudProblemLibrary(libraryId: string, expected: string[]) {
+  return notifyLibraryChange(invoke<ProblemLibraryImport[]>("download_cloud_problem_library", { libraryId, expected }));
 }
 
 export function setProblemLibraryEnabled(libraryId: string, enabled: boolean) {
