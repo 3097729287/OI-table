@@ -1,0 +1,111 @@
+{
+  "formatVersion": 1,
+  "kind": "tag-library",
+  "libraryId": "haloneko/algorithm-tags",
+  "name": {
+    "zhCN": "算法标签基础包",
+    "en": "Algorithm Tag Library"
+  },
+  "authorName": {
+    "zhCN": "haloneko",
+    "en": "haloneko"
+  },
+  "releaseVersion": 1,
+  "tags": [
+    {
+      "id": "algorithm-topics",
+      "name": {
+        "zhCN": "算法知识点",
+        "en": "Algorithm Topics"
+      }
+    },
+    {
+      "id": "sequences",
+      "parentId": "algorithm-topics",
+      "name": {
+        "zhCN": "序列",
+        "en": "Sequences"
+      }
+    },
+    {
+      "id": "prefix-sums",
+      "parentId": "sequences",
+      "name": {
+        "zhCN": "前缀和",
+        "en": "Prefix Sums"
+      }
+    },
+    {
+      "id": "graph-theory",
+      "parentId": "algorithm-topics",
+      "name": {
+        "zhCN": "图论",
+        "en": "Graph Theory"
+      }
+    },
+    {
+      "id": "graph-traversal",
+      "parentId": "graph-theory",
+      "name": {
+        "zhCN": "图遍历",
+        "en": "Graph Traversal"
+      }
+    },
+    {
+      "id": "graph-coloring",
+      "parentId": "graph-theory",
+      "name": {
+        "zhCN": "图染色",
+        "en": "Graph Coloring"
+      }
+    },
+    {
+      "id": "number-theory",
+      "parentId": "algorithm-topics",
+      "name": {
+        "zhCN": "数论",
+        "en": "Number Theory"
+      }
+    },
+    {
+      "id": "dynamic-programming",
+      "parentId": "algorithm-topics",
+      "name": {
+        "zhCN": "动态规划",
+        "en": "Dynamic Programming"
+      }
+    },
+    {
+      "id": "tree-dp",
+      "parentId": "dynamic-programming",
+      "name": {
+        "zhCN": "树形动态规划",
+        "en": "Tree Dynamic Programming"
+      }
+    },
+    {
+      "id": "constructive",
+      "parentId": "algorithm-topics",
+      "name": {
+        "zhCN": "构造",
+        "en": "Constructive Algorithms"
+      }
+    },
+    {
+      "id": "bitwise",
+      "parentId": "algorithm-topics",
+      "name": {
+        "zhCN": "位运算",
+        "en": "Bit Operations"
+      }
+    },
+    {
+      "id": "strings",
+      "parentId": "algorithm-topics",
+      "name": {
+        "zhCN": "字符串",
+        "en": "Strings"
+      }
+    }
+  ]
+}

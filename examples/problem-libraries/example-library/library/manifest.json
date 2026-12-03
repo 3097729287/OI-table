@@ -1,0 +1,95 @@
+{
+  "formatVersion": 1,
+  "kind": "problem-library",
+  "libraryId": "haloneko/example-library",
+  "dependencies": [
+    {
+      "libraryId": "haloneko/algorithm-tags",
+      "minReleaseVersion": 1
+    }
+  ],
+  "mounts": {
+    "tags": {
+      "graph-traversal": {
+        "packageId": "haloneko/algorithm-tags",
+        "nodeId": "graph-traversal"
+      },
+      "prefix-sums": {
+        "packageId": "haloneko/algorithm-tags",
+        "nodeId": "prefix-sums"
+      }
+    }
+  },
+  "name": {
+    "zhCN": "示例题库",
+    "en": "Example Library"
+  },
+  "authorName": {
+    "zhCN": "haloneko",
+    "en": "haloneko"
+  },
+  "releaseVersion": 1,
+  "archives": [
+    {
+      "id": "practice",
+      "name": {
+        "zhCN": "练习",
+        "en": "Practice"
+      }
+    },
+    {
+      "id": "starter",
+      "parentId": "practice",
+      "name": {
+        "zhCN": "入门练习",
+        "en": "Starter Exercises"
+      }
+    }
+  ],
+  "problems": [
+    {
+      "sequence": 1,
+      "folder": "range-sums",
+      "rating": 900,
+      "title": {
+        "zhCN": "区间求和",
+        "en": "Range Sums"
+      },
+      "tags": [
+        "prefix-sums"
+      ],
+      "solutions": [
+        {
+          "id": "prefix-sums",
+          "title": {
+            "zhCN": "前缀和",
+            "en": "Prefix Sums"
+          }
+        }
+      ],
+      "archiveId": "starter"
+    },
+    {
+      "sequence": 2,
+      "folder": "connected-components",
+      "rating": 1000,
+      "title": {
+        "zhCN": "连通分量",
+        "en": "Connected Components"
+      },
+      "tags": [
+        "graph-traversal"
+      ],
+      "solutions": [
+        {
+          "id": "traversal",
+          "title": {
+            "zhCN": "逐个遍历分量",
+            "en": "Traverse Each Component"
+          }
+        }
+      ],
+      "archiveId": "starter"
+    }
+  ]
+}

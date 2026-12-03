@@ -1,22 +1,27 @@
 # 题库数据与本地题包
 
-应用将题库存入 Tauri 应用数据目录下的 `problem-library.sqlite3`。新数据库在首次访问时通过事务创建当前结构，并将 SQLite 的 `user_version` 设为 `1`。题包的 `formatVersion` 和每个库的 `releaseVersion` 各自独立。
+应用将题库存入 Tauri 应用数据目录下的 `problem-library.sqlite3`。SQLite 结构版本、题包的 `formatVersion` 和每个库的 `releaseVersion` 各自独立。
 
 ## 本地题包
 
 在桌面应用的「设置 → 数据 → 题库管理」点击「导入题包」。把一个文件夹或 ZIP 拖进弹窗，也可以用系统选择器选择。核对弹窗显示的名称后点击「导入」。完成后可在右下角展开导入详情，失败时在弹窗查看原因并重试。
 
-根目录含有 `manifest.json` 时导入一个题库，否则查找子目录中的清单并导入所有题库。可选择 `examples/problem-libraries` 目录，也可以将整个目录压缩为 ZIP 后选择该文件。所有题库校验通过后在同一个 SQLite 事务写入，格式错误或版本冲突会回滚整批改动。
+根目录含有 `manifest.json` 时导入一个题库，否则查找子目录中的清单并导入所有题库。所有题库校验通过后在同一个 SQLite 事务写入，格式错误或版本冲突会回滚整批改动。示例目录采用正在梳理的新版格式，当前分支的客户端还未接入。
 
 题库名称旁显示发行版本，整理者列优先显示清单里的名称，其次显示整理者 ID。可以在对应题库行启用、停用或卸载。重新安装已卸载的库时，再选择该库的题包。
 
-可使用 [基础算法库](../examples/problem-libraries/example-basics) 和 [图论库](../examples/problem-libraries/example-graphs) 作为模板。每个库目录有一份 `manifest.json`，题面和题解使用相对路径引用 UTF-8 Markdown。每个库最多 32 MiB 和 32768 个文件，单次导入最多 128 MiB，目录下最多 131072 个文件，ZIP 内最多 131072 个条目。库目录之间可有包装层，库目录内部仅包含清单和清单引用的文件。
+每个库目录有一份 `manifest.json`，题面和题解使用相对路径引用 UTF-8 Markdown。每个库最多 32 MiB 和 32768 个文件，单次导入最多 128 MiB，目录下最多 131072 个文件，ZIP 内最多 131072 个条目。库目录之间可有包装层，库目录内部仅包含清单和清单引用的文件。 [四个示例包](../examples/problem-libraries/README.md)
 
-- `formatVersion` 当前为 `1`。`libraryId` 确定库的身份，`releaseVersion` 是由发行者递增的正整数。
-- `complete` 为 `true` 时表示该库的完整快照，缺项会下架。设为 `false` 时只更新清单里的记录，继续保留未列出的题目和目录。每包都需声明自己引用的标签和归档目录，包括所有祖先目录。
-- `authorId` 是题库整理者的 ID，和可选的整理者显示名称 `authorName` 一起放在 `manifest.json` 顶层，供整包题目共用。题目 ID 形如 `example-basics:demo:1`，由顶层 `libraryId`、顶层 `authorId` 和该题的 `sequence` 组成。ID 片段用小写英文字母、数字、短横线和下划线。序号与发行版本限于 JavaScript 安全整数范围内的正整数。更新时沿用 `authorId` 和已分配的序号，标题、显示名称和归档位置可以修改。
+### 新版包身份与挂载约定
+
+- 每个包使用 `formatVersion: 1` 和形如 `haloneko/example-library` 的 `libraryId`。`releaseVersion` 从 `1` 起递增。每份包都是完整快照，新版本中缺席的题目和节点下架。
+- 作者 ID 取自 `libraryId` 的命名空间。例如 `haloneko/example-library` 的作者 ID 为 `haloneko`，第一题 ID 为 `haloneko/example-library:1`。`authorName` 是可选的显示昵称。更改昵称不产生新的题目内容版本。ID 片段用小写英文字母、数字、短横线和下划线，序号与发行版本为 JavaScript 安全整数范围内的正整数。
 - 本地化字段使用 `{ "zhCN": "…", "en": "…" }`。只提供一种语言时，题面和题目标题必须有同一种语言，题解内容和题解标题也遵循这一约定。题解可独立指定 ID，并随题目版本保存。双语名称适用于题库、署名、归档和标签。
-- 归档节点保存父目录 ID。查询可以统计直属题目，也可以包含所有后代目录。题目通过 `tags` 关联一个或多个平级标签，标签题单按这些关联查询。
+- 归档目录及层级由整理者定义，题目可以通过 `archiveId` 选择一个目录。标签通过 `parentId` 组成树，根标签可省略 `parentId`，题目可以关联多个标签。
+
+题目包使用 `problem-library`，通过 `problems` 声明题目，也可以自定义本地节点。归档基础包 `archive-library` 和标签基础包 `tag-library` 在包信息之外只填写各自的 `archives` 或 `tags`。不同包的同名 ID 各自独立。
+
+需要共用节点时，`dependencies` 声明完整包 ID 与最低版本。`mounts.archives`、`mounts.tags` 把本地别名映射到对应基础包的 `{ "packageId": "命名空间/基础包", "nodeId": "节点 ID" }`。被引用节点的名称和父子关系由基础包维护。详见 [题库编写说明](./problem-library-curation-guide.md#归档标签和基础包)。
 
 ### 题目目录与默认文件名
 
@@ -37,11 +42,10 @@
 ```json
 {
   "formatVersion": 1,
-  "libraryId": "example-default-paths",
+  "kind": "problem-library",
+  "libraryId": "demo/example-default-paths",
   "name": { "zhCN": "默认路径示例库", "en": "Default Paths Example Library" },
-  "authorId": "demo",
   "releaseVersion": 1,
-  "complete": true,
   "problems": [
     {
       "sequence": 1,
@@ -118,7 +122,7 @@ def range_sum(prefix, left, right):
 | `list_library_problems` | 接收 `query`，支持库、归档、标签和中英文标题搜索。用 `tagId` 查带指定标签的题，用 `untagged: true` 查没有标签的题。按归档筛选时，`includeDescendants: true` 包含子目录，省略时只查直属题目。每页最多 50 条，下一页将 `nextCursor` 传给 `after`。 |
 | `get_library_problem` | 按 `id` 读取详情，传入 `contentVersion` 可读取历史版本。 |
 | `list_library_archive_children` | 按 `libraryId` 和可选 `parentId` 列出直属目录，返回每个目录的直属题数 `problemCount` 和包含后代目录的题数 `subtreeProblemCount`。 |
-| `list_library_tag_groups` | 查询启用题库中当前在架题目的标签、双语名称和题数，可用 `libraryId` 缩小范围。跨库合并相同标签 ID，名称取参与该分组且 ID 排在最前的题库定义。无标签的分组返回 `id: null` 和 `name: null`。 |
+| `list_library_tag_groups` | 查询启用题库中当前在架题目的标签、双语名称和题数，可用 `libraryId` 缩小范围。以 `包ID:节点ID` 分组，只有挂载到同一目标节点的标签会合并。无标签的分组返回 `id: null` 和 `name: null`。 |
 
 后端失败返回 `{ code, message }`。题包格式或引用异常使用 `invalid_package`，低于已安装发行版本时返回 `stale_release`，同版本内容冲突时返回 `release_conflict`。数据库结构版本不受支持时返回 `unsupported_database`，原数据库文件保留在原处。
 
@@ -128,4 +132,4 @@ def range_sum(prefix, left, right):
 cargo test --manifest-path src-tauri/Cargo.toml problem_library
 ```
 
-测试使用临时 SQLite 库，覆盖独立发行版本、同版本重试与冲突、完整和部分更新、事务回滚、停用和卸载重装。SQLite 外键保留收藏和提交对原题的引用，提交还可关联当时的内容版本。
+测试使用临时 SQLite 库，覆盖独立发行版本、同版本重试与冲突、全量更新、事务回滚、停用和卸载重装。SQLite 外键保留收藏和提交对原题的引用，提交还可关联当时的内容版本。
