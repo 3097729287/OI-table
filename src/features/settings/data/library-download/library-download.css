@@ -1,0 +1,13 @@
+.library-download__table th:first-child {
+  inline-size: 56%;
+}
+
+.library-download__requirements {
+  margin-block-start: var(--space-sm);
+  padding-inline-start: 22px;
+  overflow-wrap: anywhere;
+}
+
+.library-download__feedback {
+  color: var(--success-color);
+}

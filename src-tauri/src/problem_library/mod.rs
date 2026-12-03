@@ -1,12 +1,11 @@
+pub(crate) mod cloud;
 mod db;
-#[cfg(any(desktop, test))]
 mod import;
 #[cfg(desktop)]
 mod local_directory;
 mod package;
 mod personal;
 mod query;
-#[cfg(desktop)]
 mod zip_package;
 
 #[cfg(test)]

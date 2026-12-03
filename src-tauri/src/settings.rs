@@ -188,6 +188,14 @@ fn log_max_size(settings: &Settings) -> u32 {
         .unwrap_or(DEFAULT_LOG_MAX_SIZE_MIB)
 }
 
+pub(crate) fn library_server_url(storage: &Storage) -> io::Result<Option<Url>> {
+    let saved = storage.read::<Settings>(SETTINGS_FILE)?.unwrap_or_default();
+    Ok(saved
+        .get(LIBRARY_SERVER_URL_KEY)
+        .and_then(normalize_library_server_url)
+        .and_then(|value| Url::parse(&value).ok()))
+}
+
 pub fn startup_log_limit(app: &App) -> io::Result<u32> {
     let storage = app.state::<Storage>();
     Ok(log_max_size(&read_settings(&storage, None, || {})?))

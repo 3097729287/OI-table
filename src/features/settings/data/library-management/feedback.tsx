@@ -15,6 +15,10 @@ const errorMessages: Readonly<Partial<Record<string, MessageKey>>> = {
   release_conflict: "libraryManagementReleaseConflict",
   library_not_found: "libraryManagementNotFound",
   library_uninstalled: "libraryManagementNeedsReinstall",
+  cloud_connection: "libraryDownloadConnectionFailed",
+  cloud_release_changed: "libraryDownloadPlanChanged",
+  cloud_cycle: "libraryDownloadCycle",
+  cloud_checksum: "libraryDownloadChecksum",
 };
 
 export function operationError(error: unknown, fallback: MessageKey) {

@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::fmt::Display;
-use std::fs::File;
-use std::io::{Cursor, Read, Seek};
-use std::path::Path;
+use std::io::{Read, Seek};
+#[cfg(any(desktop, test))]
+use std::{fs::File, io::Cursor, path::Path};
 
 use zip::ZipArchive;
 
@@ -22,6 +22,7 @@ struct Member {
     size: u64,
 }
 
+#[cfg(any(desktop, test))]
 pub(super) fn read_zip(path: &Path) -> Result<Vec<Package>> {
     let file = File::open(path).map_err(invalid_zip)?;
     let metadata = file.metadata().map_err(invalid_zip)?;
@@ -43,9 +44,24 @@ pub(super) fn read_zip(path: &Path) -> Result<Vec<Package>> {
     read_archive(Cursor::new(bytes))
 }
 
+#[cfg(any(desktop, test))]
 fn read_archive(reader: impl Read + Seek) -> Result<Vec<Package>> {
+    let mut remaining = MAX_IMPORT_BYTES;
+    read_archive_with_budget(reader, &mut remaining)
+}
+
+pub(super) fn read_archive_with_budget(
+    reader: impl Read + Seek,
+    remaining: &mut usize,
+) -> Result<Vec<Package>> {
     let mut archive = ZipArchive::new(reader).map_err(invalid_zip)?;
     let members = inspect_members(&archive)?;
+    for member in &members {
+        let size = usize::try_from(member.size).map_err(|_| import_too_large())?;
+        *remaining = remaining
+            .checked_sub(size + member.path.len())
+            .ok_or_else(import_too_large)?;
+    }
     archive.validate_header_consistency().map_err(invalid_zip)?;
     load_packages(
         members,

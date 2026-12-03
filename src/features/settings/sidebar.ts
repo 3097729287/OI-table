@@ -25,6 +25,7 @@ export default {
       title: "settingsData",
       children: [
         { kind: "view", viewId: "library-management" },
+        { kind: "view", viewId: "library-download" },
       ],
     },
     {
