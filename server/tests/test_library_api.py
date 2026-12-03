@@ -124,6 +124,10 @@ class LibraryApiTests(unittest.TestCase):
     def test_administrator_login_cookie_and_logout(self):
         session = "/api/admin/session"
         with self.client() as client:
+            guest = client.get("/", follow_redirects=False)
+            self.assertEqual(guest.status_code, 303)
+            self.assertEqual(guest.headers["Location"], "/login")
+            self.assertEqual(client.get("/login").status_code, 200)
             self.assertEqual(client.get(URL).status_code, 200)
             self.assertEqual(client.post(session).status_code, 401)
             foreign = {"Origin": "https://example.invalid"}
@@ -135,6 +139,7 @@ class LibraryApiTests(unittest.TestCase):
             self.assertIn("SameSite=strict", login.headers["Set-Cookie"])
             issued = client.cookies.get(COOKIE_NAME)
             self.assertNotEqual(issued, "test-token")
+            self.assertEqual(client.get("/", follow_redirects=False).status_code, 200)
             zip_body = package("example")
             headers = {"Content-Type": "application/zip"}
             self.assertEqual(client.post(URL, headers={**headers, **foreign}, content=zip_body).status_code, 403)
@@ -144,5 +149,6 @@ class LibraryApiTests(unittest.TestCase):
             self.assertEqual(client.delete(session, headers=foreign).status_code, 403)
             self.assertEqual(client.delete(session).status_code, 204)
             client.cookies.set(COOKIE_NAME, issued)
+            self.assertEqual(client.get("/", follow_redirects=False).status_code, 303)
             self.assertEqual(client.post(URL, headers=headers, content=zip_body).status_code, 401)
             self.assertEqual(upload(client, zip_body).status_code, 200)

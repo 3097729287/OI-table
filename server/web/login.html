@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>管理员登录 · OI-table</title>
+    <link rel="stylesheet" href="/assets/styles.css">
+    <script type="module" src="/assets/login.js"></script>
+  </head>
+  <body>
+    <header class="titlebar">
+      <span class="brand">OI-table</span>
+      <span class="titlebar__section">云端题库</span>
+    </header>
+    <main class="login">
+      <h1>管理员登录</h1>
+      <form id="login-form" method="post" action="/api/admin/session">
+        <label for="login-token">管理员令牌</label>
+        <input id="login-token" type="password" required autocomplete="off" spellcheck="false" autofocus>
+        <p id="login-status" class="message" role="status" hidden></p>
+        <button type="submit" class="primary">登录</button>
+      </form>
+    </main>
+  </body>
+</html>
