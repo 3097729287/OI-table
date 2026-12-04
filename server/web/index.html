@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>云端题库 · OI-table</title>
+    <link rel="icon" type="image/svg+xml" href="/assets/app-icon.svg">
     <link rel="stylesheet" href="/assets/styles.css">
     <script type="module" src="/assets/main.js"></script>
   </head>
@@ -37,7 +38,10 @@
         <section class="details" aria-labelledby="detail-heading">
           <div class="section-header">
             <h2 id="detail-heading">题库详情</h2>
-            <button type="button" id="open-delete" class="danger-text" hidden>删除题库</button>
+            <div class="actions">
+              <button type="button" id="toggle-download" hidden>暂停下载</button>
+              <button type="button" id="open-delete" class="danger-text" hidden>删除题库</button>
+            </div>
           </div>
           <div id="detail-body"></div>
           <div id="plan" class="plan"></div>
@@ -50,7 +54,7 @@
         <header class="dialog__header"><h2 id="upload-heading">上传或更新 ZIP</h2></header>
         <div class="dialog__body">
           <label>题包 <input required type="file" id="package" accept=".zip,application/zip"></label>
-          <p class="muted">更新同一题库时，ZIP 内的发行版本必须高于当前版本。</p>
+          <p class="muted">一个 ZIP 可包含多份题包。更新已有题库内容时，请提高各自的发行版本。</p>
           <p id="upload-status" class="message" role="status" hidden></p>
         </div>
         <footer class="dialog__actions">

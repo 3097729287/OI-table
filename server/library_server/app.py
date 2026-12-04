@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from .auth import logged_in, router as admin_router
 from .config import Settings, load_settings
 from .errors import ApiError
-from .routes import router
+from .routes import management_router, router
 from .service import LibraryService
 from .sessions import AdminSessions
 from .store import LibraryStore
@@ -18,6 +18,13 @@ PAGE_HEADERS = {
     "Cache-Control": "no-store",
     "Content-Security-Policy": "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'",
 }
+
+
+class WebAssets(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -32,7 +39,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="OI-table 云端题库", lifespan=lifespan)
     app.include_router(admin_router)
     app.include_router(router)
-    app.mount("/assets", StaticFiles(directory=WEB_DIR / "assets"), name="web-assets")
+    app.include_router(management_router)
+    app.mount("/assets", WebAssets(directory=WEB_DIR / "assets"), name="web-assets")
 
     @app.get("/", include_in_schema=False)
     def index(request: Request):
@@ -48,7 +56,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.exception_handler(ApiError)
     async def api_error(_request: Request, error: ApiError):
-        headers = {"WWW-Authenticate": 'Bearer realm="OI-table"'} if error.status == 401 else None
+        headers = {"Cache-Control": "no-store"}
+        if error.status == 401:
+            headers["WWW-Authenticate"] = 'Bearer realm="OI-table"'
         return JSONResponse(status_code=error.status, content=error.body, headers=headers)
 
     return app

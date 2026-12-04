@@ -7,7 +7,7 @@ import type { LibraryProblemQuery } from "../../shared/problemLibrary";
 import { SidebarBranch } from "../../workspace/SidebarBranch";
 import { SidebarBranchRow, type SidebarBranchMenuPosition } from "../../workspace/SidebarBranchRow";
 import type { SidebarRowProps } from "../../workspace/sidebarMenu";
-import { ProblemMenuItems, useProblemMenu } from "../catalog/ProblemMenuItems";
+import { ProblemMenuItems, useProblemMenu } from "../../shared/library-navigation/ProblemMenuItems";
 import { favoriteGroupTarget } from "./navigationTargets";
 import { CollectionNameEditor } from "./CollectionNameEditor";
 import { DeleteCollectionDialog } from "./DeleteCollectionDialog";

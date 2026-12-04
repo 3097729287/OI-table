@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { t } from "../i18n";
-import { getLibraryRevision, useLibraryRevision } from "./problemLibrary";
+import { t } from "../../i18n";
+import { getLibraryRevision, useLibraryRevision } from "../problemLibrary";
 
 export function useLibraryNavigationRows<Row>(load: () => Promise<Row[]>, expanded: boolean) {
   const revision = useLibraryRevision();
@@ -35,15 +35,17 @@ export function useLibraryNavigationRows<Row>(load: () => Promise<Row[]>, expand
 
 interface LibraryNavigationRowsProps<Row> {
   rows?: Row[];
+  loading: boolean;
   failed: boolean;
   retry: () => void;
   empty?: string;
   render: (row: Row) => ReactNode;
 }
 
-export function LibraryNavigationRows<Row>({ rows, failed, retry, empty, render }: LibraryNavigationRowsProps<Row>) {
+export function LibraryNavigationRows<Row>({ rows, loading, failed, retry, empty, render }: LibraryNavigationRowsProps<Row>) {
   return (
     <>
+      {loading && <li className="workbench-sidebar__status" role="status">{t("libraryNavigationLoading")}</li>}
       {rows?.map(render)}
       {failed && <li><button type="button" onClick={retry}>{t("libraryNavigationLoadFailed")}</button></li>}
       {!failed && rows?.length === 0 && empty && <li className="workbench-sidebar__status">{empty}</li>}

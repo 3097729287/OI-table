@@ -223,16 +223,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_the_example_library_from_disk() {
+    fn reads_the_shenyang_library_from_disk() {
         let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../examples/problem-libraries/example-graphs");
+            .join("../examples/problem-libraries/icpc-2026-shenyang");
         let packages = read_directory(&directory).unwrap();
         let [package] = packages.as_slice() else {
             panic!("expected a single library");
         };
-        assert_eq!(package.library_id, "example-graphs");
-        assert_eq!(package.release_version, 7);
-        assert_eq!(package.problems[0].id, "example-graphs:demo:1");
+        assert_eq!(package.library_id, "haloneko/icpc-2026-shenyang");
+        assert_eq!(package.release_version, 1);
+        assert_eq!(package.problems.len(), 8);
+        assert!(package.problems.iter().all(|problem| {
+            let statement = problem.statement.zh_cn.as_deref().unwrap_or_default();
+            problem.solutions.len() == 1
+                && statement.contains("## 输入格式\n")
+                && statement.contains("## 样例\n")
+        }));
     }
 
     #[test]
@@ -243,7 +249,15 @@ mod tests {
             .iter()
             .map(|package| package.library_id.as_str())
             .collect();
-        assert_eq!(ids, ["example-basics", "example-graphs"]);
+        assert_eq!(
+            ids,
+            [
+                "haloneko/algorithm-tags",
+                "haloneko/contest-archives",
+                "haloneko/example-library",
+                "haloneko/icpc-2026-shenyang",
+            ]
+        );
     }
 
     #[test]
@@ -254,13 +268,13 @@ mod tests {
         fs::write(directory.path().join("wrapper/notes.md"), [0xff]).unwrap();
         fs::write(
             library.join(MANIFEST_PATH),
-            r#"{"formatVersion":1,"libraryId":"library","name":{"en":"Library"},"authorId":"editor","releaseVersion":1,"complete":true,"problems":[]}"#,
+            r#"{"formatVersion":1,"kind":"problem-library","libraryId":"editor/library","name":{"en":"Library"},"releaseVersion":1,"problems":[]}"#,
         )
         .unwrap();
 
         let packages = read_directory(directory.path()).unwrap();
         assert_eq!(packages.len(), 1);
-        assert_eq!(packages[0].library_id, "library");
+        assert_eq!(packages[0].library_id, "editor/library");
 
         fs::write(library.join("notes.md"), [0xff]).unwrap();
         let error = read_directory(directory.path()).unwrap_err();

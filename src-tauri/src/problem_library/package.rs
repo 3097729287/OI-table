@@ -3,14 +3,18 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::identity::{
+    package_namespace, valid_counter, validate_mounts, validate_segment, Dependency, Mounts,
+    PackageKind,
+};
 use super::{LibraryError, Result};
 
 pub(super) const MANIFEST_PATH: &str = "manifest.json";
+pub(super) const FORMAT_VERSION: u32 = 1;
 pub(super) const MAX_PACKAGE_BYTES: usize = 32 * 1024 * 1024;
 pub(super) const MAX_PACKAGE_FILES: usize = 32_768;
 pub(super) const MAX_IMPORT_BYTES: usize = 128 * 1024 * 1024;
 pub(super) const MAX_IMPORT_FILES: usize = MAX_PACKAGE_FILES * 4;
-const MAX_SAFE_INTEGER: i64 = (1 << 53) - 1;
 
 pub(super) struct PackageFile {
     pub(super) path: String,
@@ -36,9 +40,10 @@ pub(super) struct Archive {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Tag {
     pub(super) id: String,
+    pub(super) parent_id: Option<String>,
     pub(super) name: LocalizedText,
 }
 
@@ -55,7 +60,6 @@ pub(super) struct Problem {
     pub(super) id: String,
     pub(super) author_id: String,
     pub(super) sequence: i64,
-    pub(super) author_name: Option<LocalizedText>,
     pub(super) rating: Option<u32>,
     pub(super) archive_id: Option<String>,
     pub(super) title: LocalizedText,
@@ -68,12 +72,14 @@ pub(super) struct Problem {
 
 #[derive(Debug)]
 pub(super) struct Package {
+    pub(super) kind: PackageKind,
+    pub(super) dependencies: Vec<Dependency>,
+    pub(super) mounts: Mounts,
     pub(super) library_id: String,
     pub(super) name: LocalizedText,
     pub(super) author_id: String,
     pub(super) author_name: Option<LocalizedText>,
     pub(super) release_version: i64,
-    pub(super) complete: bool,
     pub(super) archives: Vec<Archive>,
     pub(super) tags: Vec<Tag>,
     pub(super) problems: Vec<Problem>,
@@ -81,15 +87,32 @@ pub(super) struct Package {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 struct Manifest {
     format_version: u32,
     library_id: String,
     name: LocalizedText,
-    author_id: String,
     author_name: Option<LocalizedText>,
     release_version: i64,
-    complete: bool,
+    #[serde(flatten)]
+    contents: ManifestContents,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+enum ManifestContents {
+    ProblemLibrary(ProblemContents),
+    ArchiveLibrary { archives: Vec<Archive> },
+    TagLibrary { tags: Vec<Tag> },
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProblemContents {
+    #[serde(default)]
+    dependencies: Vec<Dependency>,
+    #[serde(default)]
+    mounts: Mounts,
     #[serde(default)]
     archives: Vec<Archive>,
     #[serde(default)]
@@ -132,51 +155,85 @@ struct MarkdownFiles {
 
 pub(super) fn read_package(files: Vec<PackageFile>) -> Result<Package> {
     let (mut manifest, mut markdown) = read_files(files)?;
-    if manifest.format_version != 1 {
+    if manifest.format_version != FORMAT_VERSION {
         return Err(LibraryError::invalid("Unsupported problem library format"));
     }
-    validate_segment(&manifest.library_id, "libraryId")?;
-    validate_segment(&manifest.author_id, "authorId")?;
+    let author_id = package_namespace(&manifest.library_id)?.to_owned();
+    let (kind, contents) = match manifest.contents {
+        ManifestContents::ProblemLibrary(contents) => (PackageKind::ProblemLibrary, contents),
+        ManifestContents::ArchiveLibrary { archives } => (
+            PackageKind::ArchiveLibrary,
+            ProblemContents {
+                archives,
+                ..Default::default()
+            },
+        ),
+        ManifestContents::TagLibrary { tags } => (
+            PackageKind::TagLibrary,
+            ProblemContents {
+                tags,
+                ..Default::default()
+            },
+        ),
+    };
+    let ProblemContents {
+        mut dependencies,
+        mounts,
+        mut archives,
+        mut tags,
+        problems: inputs,
+    } = contents;
+    dependencies.sort_unstable_by(|a, b| a.library_id.cmp(&b.library_id));
     validate_counter(manifest.release_version, "releaseVersion")?;
     manifest.name.normalize_label("Library name")?;
     if let Some(name) = &mut manifest.author_name {
         name.normalize_label("Organizer name")?;
     }
 
-    for archive in &mut manifest.archives {
+    for archive in &mut archives {
         validate_segment(&archive.id, "Archive ID")?;
         archive
             .name
             .normalize_label(&format!("Name for archive {}", archive.id))?;
     }
-    manifest.archives.sort_unstable_by(|a, b| a.id.cmp(&b.id));
-    let archive_ids = unique_ids("archive", manifest.archives.iter().map(|a| a.id.as_str()))?;
-    validate_archive_parents(&manifest.archives)?;
+    archives.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    let mut archive_ids = unique_ids("archive", archives.iter().map(|a| a.id.as_str()))?;
+    validate_parents(
+        "Archive",
+        archives
+            .iter()
+            .map(|a| (a.id.as_str(), a.parent_id.as_deref())),
+    )?;
 
-    for tag in &mut manifest.tags {
+    for tag in &mut tags {
         validate_segment(&tag.id, "Tag ID")?;
         tag.name
             .normalize_label(&format!("Name for tag {}", tag.id))?;
     }
-    manifest.tags.sort_unstable_by(|a, b| a.id.cmp(&b.id));
-    let tag_ids = unique_ids("tag", manifest.tags.iter().map(|t| t.id.as_str()))?;
-
+    tags.sort_unstable_by(|a, b| a.id.cmp(&b.id));
+    let mut tag_ids = unique_ids("tag", tags.iter().map(|t| t.id.as_str()))?;
+    validate_parents(
+        "Tag",
+        tags.iter().map(|t| (t.id.as_str(), t.parent_id.as_deref())),
+    )?;
+    validate_mounts(
+        &manifest.library_id,
+        &dependencies,
+        &mounts,
+        [&mut tag_ids, &mut archive_ids],
+    )?;
     let mut seen_sequences = HashSet::new();
-    let mut problems = Vec::with_capacity(manifest.problems.len());
-    for input in manifest.problems {
+    let mut problems = Vec::with_capacity(inputs.len());
+    for input in inputs {
         validate_counter(input.sequence, "Problem sequence")?;
-        let id = format!(
-            "{}:{}:{}",
-            manifest.library_id, manifest.author_id, input.sequence
-        );
+        let id = format!("{}:{}", manifest.library_id, input.sequence);
         if !seen_sequences.insert(input.sequence) {
             return Err(LibraryError::invalid(format!("Duplicate problem ID {id}")));
         }
         problems.push(validate_problem(
             id,
             input,
-            manifest.author_id.clone(),
-            manifest.author_name.clone(),
+            author_id.clone(),
             &archive_ids,
             &tag_ids,
             &mut markdown,
@@ -198,24 +255,27 @@ pub(super) fn read_package(files: Vec<PackageFile>) -> Result<Package> {
             manifest.format_version,
             &manifest.library_id,
             &manifest.name,
-            &manifest.author_id,
             &manifest.author_name,
             manifest.release_version,
-            manifest.complete,
-            &manifest.archives,
-            &manifest.tags,
+            kind,
+            &dependencies,
+            &mounts,
+            &archives,
+            &tags,
             &problem_hashes,
         ),
     )?;
     Ok(Package {
+        kind,
+        dependencies,
+        mounts,
         library_id: manifest.library_id,
         name: manifest.name,
-        author_id: manifest.author_id,
+        author_id,
         author_name: manifest.author_name,
         release_version: manifest.release_version,
-        complete: manifest.complete,
-        archives: manifest.archives,
-        tags: manifest.tags,
+        archives,
+        tags,
         problems,
         hash,
     })
@@ -284,7 +344,6 @@ fn validate_problem(
     id: String,
     mut input: ProblemInput,
     author_id: String,
-    author_name: Option<LocalizedText>,
     archive_ids: &HashSet<&str>,
     tag_ids: &HashSet<&str>,
     markdown: &mut MarkdownFiles,
@@ -351,7 +410,6 @@ fn validate_problem(
     let mut problem = Problem {
         author_id,
         sequence: input.sequence,
-        author_name,
         rating: input.rating,
         archive_id: input.archive_id,
         title: input.title,
@@ -375,50 +433,34 @@ fn unique_ids<'a>(kind: &str, ids: impl Iterator<Item = &'a str>) -> Result<Hash
     Ok(unique)
 }
 
-fn validate_archive_parents(archives: &[Archive]) -> Result<()> {
-    let parents: HashMap<_, _> = archives
-        .iter()
-        .map(|archive| (archive.id.as_str(), archive.parent_id.as_deref()))
-        .collect();
+fn validate_parents<'a>(
+    kind: &str,
+    nodes: impl Iterator<Item = (&'a str, Option<&'a str>)>,
+) -> Result<()> {
+    let parents: HashMap<_, _> = nodes.collect();
     let mut visited = HashMap::new();
-    for archive in archives {
-        let start = archive.id.as_str();
+    for &start in parents.keys() {
         let mut current = Some(start);
         while let Some(id) = current {
             if let Some(&previous) = visited.get(id) {
                 if previous == start {
                     return Err(LibraryError::invalid(format!(
-                        "Archive parent cycle includes {id}"
+                        "{kind} parent cycle includes {id}"
                     )));
                 }
                 break;
             }
             visited.insert(id, start);
             current = *parents.get(id).ok_or_else(|| {
-                LibraryError::invalid(format!(
-                    "Archive {} refers to unknown parent {id}",
-                    archive.id
-                ))
+                LibraryError::invalid(format!("{kind} node {start} refers to unknown parent {id}"))
             })?;
         }
     }
     Ok(())
 }
 
-pub(super) fn validate_segment(value: &str, field: &str) -> Result<()> {
-    let mut bytes = value.bytes();
-    let is_alphanumeric = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
-    if value.len() > 64
-        || !bytes.next().is_some_and(is_alphanumeric)
-        || !bytes.all(|byte| is_alphanumeric(byte) || matches!(byte, b'-' | b'_'))
-    {
-        return Err(LibraryError::invalid(format!("Invalid {field} {value:?}")));
-    }
-    Ok(())
-}
-
 fn validate_counter(value: i64, field: &str) -> Result<()> {
-    if !(1..=MAX_SAFE_INTEGER).contains(&value) {
+    if !valid_counter(value) {
         return Err(LibraryError::invalid(format!(
             "{field} must be a positive safe integer"
         )));
@@ -553,12 +595,11 @@ mod tests {
     fn manifest() -> Value {
         json!({
             "formatVersion": 1,
-            "libraryId": "examples",
+            "kind": "problem-library",
+            "libraryId": "editor/examples",
             "name": { "en": "Examples" },
-            "authorId": "editor",
             "authorName": { "en": "Example Organizer" },
             "releaseVersion": 1,
-            "complete": true,
             "tags": [
                 { "id": "arrays", "name": { "en": "Arrays" } },
                 { "id": "ordering", "name": { "en": "Ordering" } }
@@ -601,7 +642,7 @@ mod tests {
 
     fn files_under(root: &str, id: &str) -> Vec<PackageFile> {
         let mut manifest = manifest();
-        manifest["libraryId"] = json!(id);
+        manifest["libraryId"] = json!(format!("editor/{id}"));
         let mut files = vec![PackageFile {
             path: format!("{root}{MANIFEST_PATH}"),
             text: manifest.to_string(),
@@ -625,8 +666,8 @@ mod tests {
 
         let packages = read_packages(files).unwrap();
         assert_eq!(packages.len(), 2);
-        assert_eq!(packages[0].library_id, "first");
-        assert_eq!(packages[1].library_id, "second");
+        assert_eq!(packages[0].library_id, "editor/first");
+        assert_eq!(packages[1].library_id, "editor/second");
         assert_eq!(
             packages[1].problems[0].statement.en.as_deref(),
             Some(DOCUMENTS[0].1)
@@ -657,7 +698,7 @@ mod tests {
         assert!(read_packages(duplicates)
             .unwrap_err()
             .message
-            .contains("Duplicate library ID shared"));
+            .contains("Duplicate library ID editor/shared"));
     }
 
     #[test]
@@ -772,13 +813,22 @@ mod tests {
     }
 
     #[test]
-    fn requires_the_organizer_at_the_manifest_root() {
-        let mut missing = manifest();
-        missing.as_object_mut().unwrap().remove("authorId");
-        assert!(parse(&missing, DOCUMENTS)
+    fn derives_the_author_from_a_qualified_package_and_requires_full_snapshots() {
+        assert_eq!(parse(&manifest(), DOCUMENTS).unwrap().author_id, "editor");
+        let mut invalid = manifest();
+        invalid["libraryId"] = json!("examples");
+        assert!(parse(&invalid, DOCUMENTS)
             .unwrap_err()
             .message
-            .contains("missing field `authorId`"));
+            .contains("namespace/name"));
+        for field in ["authorId", "complete"] {
+            let mut invalid = manifest();
+            invalid[field] = json!(false);
+            assert!(parse(&invalid, DOCUMENTS)
+                .unwrap_err()
+                .message
+                .contains(&format!("unknown field `{field}`")));
+        }
 
         for field in ["authorId", "authorName", "executionPoint"] {
             let mut invalid = manifest();
@@ -806,6 +856,38 @@ mod tests {
             .unwrap_err()
             .message
             .contains("Archive parent cycle"));
+    }
+
+    #[test]
+    fn validates_tree_parents_and_package_specific_contents() {
+        let mut base = json!({
+            "formatVersion":1, "releaseVersion":1, "kind":"tag-library", "libraryId":"demo/topics",
+            "name":{"en":"Topics"}, "tags":[
+                {"id":"root", "name":{"en":"Root"}},
+                {"id":"child", "parentId":"root", "name":{"en":"Child"}}
+            ]
+        });
+        let initial = parse(&base, &[]).unwrap();
+        base["tags"][0]["parentId"] = Value::Null;
+        assert_eq!(parse(&base, &[]).unwrap().hash, initial.hash);
+        base["tags"][0]["parentId"] = json!("child");
+        assert!(parse(&base, &[])
+            .unwrap_err()
+            .message
+            .contains("Tag parent cycle"));
+        base["tags"][0]["parentId"] = json!("absent");
+        assert!(parse(&base, &[])
+            .unwrap_err()
+            .message
+            .contains("unknown parent"));
+        base["tags"][0]["parentId"] = Value::Null;
+        base["problems"] = json!([]);
+        assert!(parse(&base, &[]).is_err());
+        base.as_object_mut().unwrap().remove("problems");
+        base["kind"] = json!("archive-library");
+        assert!(parse(&base, &[]).is_err());
+        base["kind"] = json!("problem-library");
+        assert!(parse(&base, &[]).is_err());
     }
 
     #[test]

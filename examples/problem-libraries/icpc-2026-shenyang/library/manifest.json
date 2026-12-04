@@ -1,0 +1,223 @@
+{
+  "formatVersion": 1,
+  "kind": "problem-library",
+  "libraryId": "haloneko/icpc-2026-shenyang",
+  "dependencies": [
+    {
+      "libraryId": "haloneko/algorithm-tags",
+      "minReleaseVersion": 1
+    },
+    {
+      "libraryId": "haloneko/contest-archives",
+      "minReleaseVersion": 1
+    }
+  ],
+  "mounts": {
+    "archives": {
+      "shenyang-2026": {
+        "packageId": "haloneko/contest-archives",
+        "nodeId": "icpc-2026-shenyang"
+      }
+    },
+    "tags": {
+      "bitwise": {
+        "packageId": "haloneko/algorithm-tags",
+        "nodeId": "bitwise"
+      },
+      "constructive": {
+        "packageId": "haloneko/algorithm-tags",
+        "nodeId": "constructive"
+      },
+      "dynamic-programming": {
+        "packageId": "haloneko/algorithm-tags",
+        "nodeId": "dynamic-programming"
+      },
+      "graph-coloring": {
+        "packageId": "haloneko/algorithm-tags",
+        "nodeId": "graph-coloring"
+      },
+      "number-theory": {
+        "packageId": "haloneko/algorithm-tags",
+        "nodeId": "number-theory"
+      },
+      "strings": {
+        "packageId": "haloneko/algorithm-tags",
+        "nodeId": "strings"
+      },
+      "tree-dp": {
+        "packageId": "haloneko/algorithm-tags",
+        "nodeId": "tree-dp"
+      },
+      "graph-walk": {
+        "packageId": "haloneko/algorithm-tags",
+        "nodeId": "graph-traversal"
+      }
+    }
+  },
+  "name": {
+    "zhCN": "2026 ICPC 亚洲区域赛沈阳站",
+    "en": "2026 ICPC Asia Shenyang Regional"
+  },
+  "authorName": {
+    "zhCN": "haloneko",
+    "en": "haloneko"
+  },
+  "releaseVersion": 1,
+  "problems": [
+    {
+      "sequence": 1,
+      "folder": "a",
+      "title": {
+        "zhCN": "A. 极简主义"
+      },
+      "archiveId": "shenyang-2026",
+      "solutions": [
+        {
+          "id": "editorial",
+          "title": {
+            "zhCN": "题解"
+          }
+        }
+      ],
+      "tags": [
+        "number-theory"
+      ]
+    },
+    {
+      "sequence": 2,
+      "folder": "b",
+      "title": {
+        "zhCN": "B. 奇异覆盖"
+      },
+      "archiveId": "shenyang-2026",
+      "solutions": [
+        {
+          "id": "editorial",
+          "title": {
+            "zhCN": "题解"
+          }
+        }
+      ],
+      "tags": [
+        "tree-dp",
+        "constructive"
+      ]
+    },
+    {
+      "sequence": 3,
+      "folder": "c",
+      "title": {
+        "zhCN": "C. 缓存与否"
+      },
+      "archiveId": "shenyang-2026",
+      "solutions": [
+        {
+          "id": "editorial",
+          "title": {
+            "zhCN": "题解"
+          }
+        }
+      ],
+      "tags": [
+        "dynamic-programming"
+      ]
+    },
+    {
+      "sequence": 4,
+      "folder": "d",
+      "title": {
+        "zhCN": "D. 前缀极值"
+      },
+      "archiveId": "shenyang-2026",
+      "solutions": [
+        {
+          "id": "editorial",
+          "title": {
+            "zhCN": "题解"
+          }
+        }
+      ],
+      "tags": [
+        "constructive"
+      ]
+    },
+    {
+      "sequence": 6,
+      "folder": "f",
+      "title": {
+        "zhCN": "F. MEX 删除"
+      },
+      "archiveId": "shenyang-2026",
+      "solutions": [
+        {
+          "id": "editorial",
+          "title": {
+            "zhCN": "题解"
+          }
+        }
+      ],
+      "tags": [
+        "graph-coloring",
+        "constructive"
+      ]
+    },
+    {
+      "sequence": 8,
+      "folder": "h",
+      "title": {
+        "zhCN": "H. 完美谜题"
+      },
+      "archiveId": "shenyang-2026",
+      "solutions": [
+        {
+          "id": "editorial",
+          "title": {
+            "zhCN": "题解"
+          }
+        }
+      ],
+      "tags": [
+        "graph-walk",
+        "constructive"
+      ]
+    },
+    {
+      "sequence": 10,
+      "folder": "j",
+      "title": {
+        "zhCN": "J. 豺狼座 I"
+      },
+      "archiveId": "shenyang-2026",
+      "solutions": [
+        {
+          "id": "editorial",
+          "title": {
+            "zhCN": "题解"
+          }
+        }
+      ],
+      "tags": [
+        "bitwise"
+      ]
+    },
+    {
+      "sequence": 12,
+      "folder": "l",
+      "title": {
+        "zhCN": "L. 挑剔的编辑器 I"
+      },
+      "archiveId": "shenyang-2026",
+      "solutions": [
+        {
+          "id": "editorial",
+          "title": {
+            "zhCN": "题解"
+          }
+        }
+      ],
+      "tags": [
+        "strings"
+      ]
+    }
+  ]
+}

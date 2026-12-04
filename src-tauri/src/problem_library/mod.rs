@@ -1,8 +1,10 @@
 pub(crate) mod cloud;
 mod db;
+mod identity;
 mod import;
 #[cfg(desktop)]
 mod local_directory;
+mod mounts;
 mod package;
 mod personal;
 mod query;
@@ -19,8 +21,9 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
 use db::{ImportSummary, LibraryInfo, LibraryStatus};
+pub(crate) use identity::valid_problem_id;
 use personal::{CollectionRequest, PersonalCollection, PersonalMemberships};
-use query::{ArchiveInfo, ProblemDetail, ProblemPage, ProblemQuery, SubmissionPage, TagGroup};
+use query::{Dimension, NavigationNode, ProblemDetail, ProblemPage, ProblemQuery, SubmissionPage};
 
 type Result<T> = std::result::Result<T, LibraryError>;
 
@@ -258,24 +261,19 @@ pub(crate) async fn list_problem_submissions(
 }
 
 #[tauri::command]
-pub(crate) async fn list_library_archive_children(
+pub(crate) async fn list_library_navigation_children(
     app: AppHandle,
-    library_id: String,
-    parent_id: Option<String>,
-) -> Result<Vec<ArchiveInfo>> {
-    run(app, move |path| {
-        query::archive_children(&db::open(path)?, &library_id, parent_id.as_deref())
-    })
-    .await
-}
-
-#[tauri::command]
-pub(crate) async fn list_library_tag_groups(
-    app: AppHandle,
+    dimension: Dimension,
     library_id: Option<String>,
-) -> Result<Vec<TagGroup>> {
+    parent_id: Option<String>,
+) -> Result<Vec<NavigationNode>> {
     run(app, move |path| {
-        query::tag_groups(&db::open(path)?, library_id.as_deref())
+        query::navigation_children(
+            &db::open(path)?,
+            dimension,
+            library_id.as_deref(),
+            parent_id.as_deref(),
+        )
     })
     .await
 }

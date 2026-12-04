@@ -3,17 +3,21 @@ import type { MessageKey } from "../i18n";
 import type { IconName } from "../shared/Icon";
 import type { WorkspaceTarget } from "./layout";
 
-export interface SidebarRowProps {
-  title: string;
-  target: WorkspaceTarget;
+export interface SidebarNavigationProps {
   depth: number;
   selectedEntry?: string;
   onUpdateTarget: (target: WorkspaceTarget) => void;
   onOpen: (target: WorkspaceTarget) => void;
 }
 
+export interface SidebarRowProps extends SidebarNavigationProps {
+  title: string;
+  target: WorkspaceTarget;
+}
+
 export type SidebarMenuItem =
   | { kind: "group"; id: string; title: MessageKey; children: readonly SidebarMenuItem[] }
+  | { kind: "rows"; id: string; Rows: ComponentType<SidebarNavigationProps> }
   | { kind: "view"; viewId: string; variant?: string; title?: MessageKey; Row?: ComponentType<SidebarRowProps> };
 
 export interface WorkspaceProviderProps {

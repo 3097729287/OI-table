@@ -1,58 +1,31 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { locale, t } from "../../i18n";
-import { LibraryNavigationRows, useLibraryNavigationRows } from "../../shared/LibraryNavigationRows";
-import {
-  listLibraryArchiveChildren, listProblemLibraries, localizedLibraryText, type LibraryArchive, type ProblemLibrary,
-} from "../../shared/problemLibrary";
+import { LibraryNavigationRows, useLibraryNavigationRows } from "../../shared/library-navigation/LibraryNavigationRows";
+import { libraryTextLabels, listProblemLibraries, localizedLibraryText, type ProblemLibrary } from "../../shared/problemLibrary";
 import { SidebarBranch } from "../../workspace/SidebarBranch";
-import type { SidebarRowProps } from "../../workspace/sidebarMenu";
-import { ProblemMenuItems, useProblemMenu } from "../catalog/ProblemMenuItems";
-import { archiveTarget, libraryTarget } from "../catalog/navigationTargets";
+import type { SidebarNavigationProps } from "../../workspace/sidebarMenu";
+import { TaxonomyRows } from "../../shared/library-navigation/TaxonomyNavigation";
 
-interface ArchiveBranchProps extends Omit<SidebarRowProps, "title" | "target"> {
-  library: ProblemLibrary;
-  archive?: LibraryArchive;
+export function ArchiveRows(props: SidebarNavigationProps) {
+  return <TaxonomyRows {...props} dimension="archives" />;
 }
 
-function ArchiveBranch({ library, depth, archive, ...navigation }: ArchiveBranchProps) {
+function LibraryBranch({ library, depth, ...navigation }: SidebarNavigationProps & { library: ProblemLibrary }) {
   const [expanded, setExpanded] = useState(false);
-  const archiveId = archive?.id;
   const libraryId = library.id;
-  const load = useCallback(() => listLibraryArchiveChildren(libraryId, archiveId), [libraryId, archiveId]);
-  const children = useLibraryNavigationRows(load, expanded);
-  const title = localizedLibraryText(archive?.name ?? library.name, locale);
-  const target = archive ? archiveTarget(libraryId, archive) : libraryTarget(library);
-  const hasProblems = (archive?.problemCount ?? 0) > 0;
-  const menu = useProblemMenu({ libraryId, archiveId }, expanded && hasProblems);
-  const loading = children.loading || (hasProblems && menu.initialLoading);
-
-  return (
-    <SidebarBranch {...navigation} title={title} target={target} count={archive?.subtreeProblemCount} depth={depth}
-      expanded={expanded} loading={loading} onToggle={() => setExpanded((open) => !open)}>
-      <LibraryNavigationRows {...children} empty={hasProblems ? undefined : t("noLibraryArchives")}
-        render={(child) => <ArchiveBranch {...navigation} key={child.id} library={library}
-          archive={child} depth={depth + 1} />} />
-      {hasProblems && <ProblemMenuItems {...navigation} menu={menu} />}
-    </SidebarBranch>
-  );
+  const target = { id: "catalog", params: { libraryId }, label: libraryTextLabels(library.name) };
+  return <SidebarBranch {...navigation} depth={depth} title={localizedLibraryText(library.name, locale)}
+    target={target} count={library.problemCount} expanded={expanded} onToggle={() => setExpanded((open) => !open)}>
+    <TaxonomyRows {...navigation} depth={depth + 1} dimension="archives" libraryId={libraryId} active={expanded} />
+  </SidebarBranch>;
 }
 
-async function listEnabledLibraries() {
-  return (await listProblemLibraries()).filter((library) => library.status === "enabled");
+async function listEnabledProblemLibraries() {
+  return (await listProblemLibraries()).filter((library) => library.status === "enabled" && library.kind === "problem-library");
 }
 
-export function ArchiveNavigation({ depth, title, target, ...navigation }: SidebarRowProps) {
-  const [expanded, setExpanded] = useState(false);
-  const libraryArchives = target.params.filter === "libraries";
-  const libraries = useLibraryNavigationRows(listEnabledLibraries, libraryArchives && expanded);
-
-  return (
-    <SidebarBranch {...navigation} title={title} target={target} depth={depth} expanded={expanded}
-      loading={libraryArchives && libraries.loading} onToggle={() => setExpanded((open) => !open)}>
-      {libraryArchives ? (
-        <LibraryNavigationRows {...libraries} empty={t("noEnabledLibraries")}
-          render={(library) => <ArchiveBranch {...navigation} key={library.id} library={library} depth={depth + 1} />} />
-      ) : <li className="workbench-sidebar__status">{t("emptyWorkspace")}</li>}
-    </SidebarBranch>
-  );
+export function LibraryArchiveRows(navigation: SidebarNavigationProps) {
+  const libraries = useLibraryNavigationRows(listEnabledProblemLibraries, true);
+  return <LibraryNavigationRows {...libraries} empty={t("noEnabledLibraries")}
+    render={(library) => <LibraryBranch key={library.id} {...navigation} library={library} />} />;
 }

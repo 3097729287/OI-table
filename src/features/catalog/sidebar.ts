@@ -1,5 +1,5 @@
 import type { SidebarSection } from "../../workspace/sidebarMenu";
-import { CatalogNavigation } from "./CatalogNavigation";
+import { TagRows } from "../../shared/library-navigation/TaxonomyNavigation";
 
 export default {
   id: "catalog",
@@ -12,7 +12,7 @@ export default {
       id: "problems",
       title: "catalog",
       children: [
-        { kind: "view", viewId: "catalog", Row: CatalogNavigation },
+        { kind: "rows", id: "tags", Rows: TagRows },
       ],
     },
     {

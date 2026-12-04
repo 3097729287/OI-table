@@ -11,6 +11,8 @@ pub(crate) struct ProblemQuery {
     pub(super) library_id: Option<String>,
     pub(super) archive_id: Option<String>,
     #[serde(default)]
+    pub(super) unarchived: bool,
+    #[serde(default)]
     pub(super) include_descendants: bool,
     pub(super) tag_id: Option<String>,
     #[serde(default)]
@@ -90,23 +92,29 @@ struct SolutionInfo {
     body: LocalizedText,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ArchiveInfo {
-    id: String,
-    parent_id: Option<String>,
-    name: LocalizedText,
-    sort_order: i32,
-    problem_count: i64,
-    subtree_problem_count: i64,
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Dimension {
+    Archives,
+    Tags,
+}
+
+impl Dimension {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Archives => "archives",
+            Self::Tags => "tags",
+        }
+    }
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct TagGroup {
+pub(crate) struct NavigationNode {
     id: Option<String>,
     name: Option<LocalizedText>,
     problem_count: i64,
+    subtree_problem_count: i64,
 }
 
 fn localized(row: &Row<'_>, index: usize) -> rusqlite::Result<LocalizedText> {
@@ -132,10 +140,10 @@ fn problem_row(row: &Row<'_>) -> rusqlite::Result<ProblemSummary> {
 }
 
 pub(super) fn list_problems(connection: &Connection, query: ProblemQuery) -> Result<ProblemPage> {
-    if query.archive_id.is_some() && query.library_id.is_none() {
+    if query.archive_id.is_some() && query.unarchived {
         return Err(LibraryError::new(
             "invalid_query",
-            "An archive filter requires a library ID",
+            "Choose either an archive or unarchived problems",
         ));
     }
     if query.untagged && query.tag_id.is_some() {
@@ -148,26 +156,50 @@ pub(super) fn list_problems(connection: &Connection, query: ProblemQuery) -> Res
         Some(PersonalScope::Favorite { id }) => Some(id.as_str()),
         _ => None,
     };
+    let (after_library, after_sequence): (String, i64) = match query.after.as_deref() {
+        Some(id) => connection
+            .query_row(
+                "SELECT library_id, sequence FROM problems WHERE id = ?1",
+                [id],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?
+            .ok_or_else(|| LibraryError::new("invalid_query", "Invalid problem list cursor"))?,
+        None => (String::new(), 0),
+    };
     let mut statement = connection.prepare(
-        "WITH RECURSIVE archive_scope(id) AS (
-             SELECT id FROM archives WHERE library_id = :library AND id = :archive AND removed = 0
+        "WITH RECURSIVE nodes AS MATERIALIZED (
+             SELECT dimension, id, parent_id FROM enabled_library_nodes
+             WHERE (:archive IS NOT NULL AND dimension = 'archives')
+                OR (:tag IS NOT NULL AND dimension = 'tags')
+         ), scope(dimension, id) AS (
+             VALUES ('archives', :archive), ('tags', :tag)
              UNION ALL
-             SELECT a.id FROM archive_scope s
-             JOIN archives a ON a.library_id = :library AND a.parent_id = s.id AND a.removed = 0
+             SELECT n.dimension, n.id FROM scope s
+             JOIN nodes n ON n.dimension = s.dimension AND n.parent_id = s.id
              WHERE :include_descendants
+         ), selected_nodes AS MATERIALIZED (
+             SELECT dimension, library_id, local_id FROM library_nodes
+             WHERE (dimension, id) IN (SELECT dimension, id FROM scope)
          )
-         SELECT p.id, p.library_id, p.author_id, p.sequence, v.content_version, v.title_zh_cn, v.title_en,
-            v.rating, v.archive_id, p.removed, l.status
+         SELECT p.id, p.library_id, l.author_id, p.sequence, v.content_version, v.title_zh_cn, v.title_en,
+            v.rating, (SELECT a.id FROM library_nodes a WHERE a.dimension = 'archives'
+                AND a.library_id = p.library_id AND a.local_id = v.archive_id), p.removed, l.status
          FROM problems p
          JOIN libraries l ON l.id = p.library_id
          JOIN problem_versions v ON v.problem_id = p.id AND v.content_version = p.content_version
-         WHERE p.id > :after AND (:personal OR (l.status = 'enabled' AND p.removed = 0))
+         WHERE (p.library_id, p.sequence) > (:after_library, :after_sequence)
+           AND (:personal OR (l.status = 'enabled' AND p.removed = 0))
            AND (:library IS NULL OR p.library_id = :library)
-           AND (:archive IS NULL OR v.archive_id IN (SELECT id FROM archive_scope))
+           AND (NOT :unarchived OR v.archive_id IS NULL)
+           AND (:archive IS NULL OR (p.library_id, v.archive_id) IN (
+                SELECT library_id, local_id FROM selected_nodes WHERE dimension = 'archives'
+           ))
            AND (:tag IS NULL OR EXISTS (
-                SELECT 1 FROM problem_tags pt
-                WHERE pt.problem_id = p.id AND pt.content_version = p.content_version
-                  AND pt.library_id = p.library_id AND pt.tag_id = :tag
+                SELECT 1 FROM problem_tags pt WHERE pt.problem_id = p.id AND pt.content_version = p.content_version
+                  AND (pt.library_id, pt.tag_id) IN (
+                    SELECT library_id, local_id FROM selected_nodes WHERE dimension = 'tags'
+                  )
            ))
            AND (:untagged = 0 OR NOT EXISTS (
                 SELECT 1 FROM problem_tags pt
@@ -179,14 +211,16 @@ pub(super) fn list_problems(connection: &Connection, query: ProblemQuery) -> Res
            ))
            AND (:keyword = '' OR p.id = :keyword OR instr(lower(v.title_zh_cn), lower(:keyword)) > 0
                 OR instr(lower(v.title_en), lower(:keyword)) > 0)
-         ORDER BY p.id LIMIT :limit",
+         ORDER BY p.library_id, p.sequence LIMIT :limit",
     )?;
     let mut items = statement
         .query_map(
             named_params! {
-                ":after": query.after.as_deref().unwrap_or_default(),
+                ":after_library": after_library,
+                ":after_sequence": after_sequence,
                 ":library": query.library_id,
                 ":archive": query.archive_id,
+                ":unarchived": query.unarchived,
                 ":include_descendants": query.include_descendants,
                 ":tag": query.tag_id,
                 ":untagged": query.untagged,
@@ -263,9 +297,10 @@ pub(super) fn get_problem(
 ) -> Result<ProblemDetail> {
     let read = connection.unchecked_transaction()?;
     let mut detail = read.query_row(
-        "SELECT p.id, p.library_id, p.author_id, p.sequence, v.content_version, v.title_zh_cn, v.title_en,
-            v.rating, v.archive_id, p.removed, l.status, v.statement_zh_cn, v.statement_en,
-            v.author_name_zh_cn, v.author_name_en
+        "SELECT p.id, p.library_id, l.author_id, p.sequence, v.content_version, v.title_zh_cn, v.title_en,
+            v.rating, (SELECT a.id FROM library_nodes a WHERE a.dimension = 'archives'
+                AND a.library_id = p.library_id AND a.local_id = v.archive_id), p.removed, l.status, v.statement_zh_cn, v.statement_en,
+            l.author_name_zh_cn, l.author_name_en
          FROM problems p
          JOIN libraries l ON l.id = p.library_id
          JOIN problem_versions v ON v.problem_id = p.id AND v.content_version = coalesce(?2, p.content_version)
@@ -285,8 +320,11 @@ pub(super) fn get_problem(
 
     {
         let mut tags = read.prepare(
-            "SELECT t.id, t.name_zh_cn, t.name_en FROM problem_tags pt
-             JOIN tags t ON t.library_id = pt.library_id AND t.id = pt.tag_id
+            "SELECT DISTINCT t.id, t.name_zh_cn, t.name_en FROM problem_tags pt
+             JOIN tags a ON a.library_id = pt.library_id AND a.id = pt.tag_id
+             JOIN library_nodes t ON t.dimension = 'tags' AND NOT t.mounted
+                 AND t.library_id = coalesce(a.target_library_id, a.library_id)
+                 AND t.local_id = coalesce(a.target_node_id, a.id)
              WHERE pt.problem_id = ?1 AND pt.content_version = ?2 ORDER BY t.id",
         )?;
         detail.tags = tags
@@ -315,80 +353,30 @@ pub(super) fn get_problem(
     Ok(detail)
 }
 
-pub(super) fn archive_children(
+pub(super) fn navigation_children(
     connection: &Connection,
-    library_id: &str,
-    parent_id: Option<&str>,
-) -> Result<Vec<ArchiveInfo>> {
-    let mut statement = connection.prepare(
-        "WITH RECURSIVE
-         children AS (
-             SELECT a.id, a.parent_id, a.name_zh_cn, a.name_en, a.sort_order
-             FROM archives a JOIN libraries l ON l.id = a.library_id
-             WHERE a.library_id = ?1 AND a.parent_id IS ?2 AND a.removed = 0 AND l.status = 'enabled'
-         ),
-         subtree(root_id, archive_id) AS (
-             SELECT id, id FROM children
-             UNION ALL
-             SELECT s.root_id, a.id FROM subtree s
-             JOIN archives a ON a.library_id = ?1 AND a.parent_id = s.archive_id AND a.removed = 0
-         ),
-         counts AS (
-             SELECT s.root_id, count(*) FILTER (WHERE s.root_id = s.archive_id) AS direct,
-                    count(*) AS total
-             FROM subtree s
-             JOIN problem_versions v ON v.archive_id = s.archive_id
-             JOIN problems p ON p.id = v.problem_id AND p.content_version = v.content_version
-                 AND p.library_id = ?1 AND p.removed = 0
-             GROUP BY s.root_id
-         )
-         SELECT c.id, c.parent_id, c.name_zh_cn, c.name_en, c.sort_order,
-                coalesce(counts.direct, 0), coalesce(counts.total, 0)
-         FROM children c LEFT JOIN counts ON counts.root_id = c.id
-         ORDER BY c.sort_order, c.id",
-    )?;
-    let children = statement
-        .query_map(params![library_id, parent_id], |row| {
-            Ok(ArchiveInfo {
-                id: row.get(0)?,
-                parent_id: row.get(1)?,
-                name: localized(row, 2)?,
-                sort_order: row.get(4)?,
-                problem_count: row.get(5)?,
-                subtree_problem_count: row.get(6)?,
-            })
-        })?
-        .collect::<rusqlite::Result<_>>()?;
-    Ok(children)
-}
-
-pub(super) fn tag_groups(
-    connection: &Connection,
+    dimension: Dimension,
     library_id: Option<&str>,
-) -> Result<Vec<TagGroup>> {
-    // A shared tag uses the name from the first library that contributes a problem.
-    let mut statement = connection.prepare(
-        "WITH counts AS (
-             SELECT pt.tag_id, min(p.library_id) AS name_library, count(*) AS problem_count
-             FROM problems p JOIN libraries l ON l.id = p.library_id
-             LEFT JOIN problem_tags pt ON pt.problem_id = p.id AND pt.content_version = p.content_version
-                 AND pt.library_id = p.library_id
-             WHERE l.status = 'enabled' AND p.removed = 0 AND (?1 IS NULL OR p.library_id = ?1)
-             GROUP BY pt.tag_id
-         )
-         SELECT c.tag_id, t.name_zh_cn, t.name_en, c.problem_count
-         FROM counts c LEFT JOIN tags t ON t.library_id = c.name_library AND t.id = c.tag_id
-         ORDER BY c.tag_id IS NULL, c.tag_id",
-    )?;
-    let groups = statement
-        .query_map([library_id], |row| {
-            let id: Option<String> = row.get(0)?;
-            Ok(TagGroup {
-                name: id.as_ref().map(|_| localized(row, 1)).transpose()?,
-                id,
-                problem_count: row.get(3)?,
-            })
-        })?
+    parent_id: Option<&str>,
+) -> Result<Vec<NavigationNode>> {
+    let mut statement = connection.prepare(include_str!("navigation_children.sql"))?;
+    let nodes = statement
+        .query_map(
+            named_params! {
+                ":dimension": dimension.as_str(),
+                ":library": library_id,
+                ":parent": parent_id,
+            },
+            |row| {
+                let id: Option<String> = row.get(0)?;
+                Ok(NavigationNode {
+                    name: id.as_ref().map(|_| localized(row, 1)).transpose()?,
+                    id,
+                    problem_count: row.get(3)?,
+                    subtree_problem_count: row.get(4)?,
+                })
+            },
+        )?
         .collect::<rusqlite::Result<_>>()?;
-    Ok(groups)
+    Ok(nodes)
 }

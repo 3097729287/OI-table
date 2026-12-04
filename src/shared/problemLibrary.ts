@@ -50,9 +50,17 @@ async function notifyLibraryChange<T>(request: Promise<T>) {
 }
 
 export type ProblemLibraryStatus = "enabled" | "disabled" | "uninstalled";
+export type LibraryPackageKind = "problem-library" | "archive-library" | "tag-library";
+
+export interface LibraryDependency {
+  libraryId: string;
+  minReleaseVersion: number;
+}
 
 export interface ProblemLibrary {
   id: string;
+  kind: LibraryPackageKind;
+  dependencies: LibraryDependency[];
   name: LocalizedProblemText;
   authorId: string;
   authorName: LocalizedProblemText | null;
@@ -73,7 +81,11 @@ export interface ProblemLibraryImport {
 
 export interface CloudLibrary {
   libraryId: string;
+  kind: LibraryPackageKind;
+  dependencies: LibraryDependency[];
   name: LocalizedProblemText;
+  authorId: string;
+  authorName: LocalizedProblemText | null;
   releaseVersion: number;
   problemCount: number;
   sha256: string;
@@ -92,6 +104,7 @@ export interface CloudInstallPlan {
 export interface LibraryProblemQuery {
   libraryId?: string;
   archiveId?: string;
+  unarchived?: boolean;
   includeDescendants?: boolean;
   tagId?: string;
   untagged?: boolean;
@@ -140,19 +153,13 @@ export interface ProblemSubmissionPage {
   nextCursor: string | null;
 }
 
-export interface LibraryArchive {
-  id: string;
-  parentId: string | null;
-  name: LocalizedProblemText;
-  sortOrder: number;
-  problemCount: number;
-  subtreeProblemCount: number;
-}
+export type LibraryNavigationDimension = "archives" | "tags";
 
-export interface LibraryTagGroup {
+export interface LibraryNavigationNode {
   id: string | null;
   name: LocalizedProblemText | null;
   problemCount: number;
+  subtreeProblemCount: number;
 }
 
 export type ProblemLibrarySource = "directory" | "zip";
@@ -201,10 +208,6 @@ export function listProblemSubmissions(problemId: string, after?: string) {
   return invoke<ProblemSubmissionPage>("list_problem_submissions", { problemId, after });
 }
 
-export function listLibraryArchiveChildren(libraryId: string, parentId?: string) {
-  return invoke<LibraryArchive[]>("list_library_archive_children", { libraryId, parentId });
-}
-
-export function listLibraryTagGroups(libraryId?: string) {
-  return invoke<LibraryTagGroup[]>("list_library_tag_groups", { libraryId });
+export function listLibraryNavigationChildren(dimension: LibraryNavigationDimension, libraryId?: string, parentId?: string) {
+  return invoke<LibraryNavigationNode[]>("list_library_navigation_children", { dimension, libraryId, parentId });
 }

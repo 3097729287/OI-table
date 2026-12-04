@@ -1,4 +1,5 @@
 const collection = "/api/libraries";
+const adminCollection = "/api/admin/libraries";
 
 export class RequestError extends Error {
   constructor(status, body) {
@@ -23,16 +24,31 @@ async function request(url, options) {
   return response;
 }
 
-function libraryUrl(libraryId) {
-  return `${collection}/${encodeURIComponent(libraryId)}`;
+function libraryUrl(libraryId, base = collection) {
+  return `${base}/${encodeURIComponent(libraryId.replace("/", "~"))}`;
 }
 
-export async function listLibraries(signal) {
-  return (await request(collection, { signal })).json();
+export async function listAdminLibraries(signal) {
+  return (await request(adminCollection, { signal })).json();
 }
 
-export async function installPlan(libraryId, signal) {
-  return (await request(`${libraryUrl(libraryId)}/plan`, { signal })).json();
+export { listAdminLibraries as listLibraries, adminInstallPlan as installPlan };
+
+export async function adminLibrary(libraryId, signal) {
+  return (await request(libraryUrl(libraryId, adminCollection), { signal })).json();
+}
+
+export async function adminInstallPlan(libraryId, signal) {
+  return (await request(`${libraryUrl(libraryId, adminCollection)}/plan`, { signal })).json();
+}
+
+export async function setDownloadEnabled(libraryId, enabled) {
+  const response = await request(`${libraryUrl(libraryId, adminCollection)}/availability`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled }),
+  });
+  return response.json();
 }
 
 export async function login(token) {

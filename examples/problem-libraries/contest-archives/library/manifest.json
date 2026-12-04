@@ -1,0 +1,42 @@
+{
+  "formatVersion": 1,
+  "kind": "archive-library",
+  "libraryId": "haloneko/contest-archives",
+  "name": {
+    "zhCN": "场次归档基础包",
+    "en": "Contest Archive Base"
+  },
+  "authorName": {
+    "zhCN": "haloneko",
+    "en": "haloneko"
+  },
+  "releaseVersion": 1,
+  "archives": [
+    {
+      "id": "icpc",
+      "name": {
+        "zhCN": "ICPC",
+        "en": "ICPC"
+      },
+      "sortOrder": 0
+    },
+    {
+      "id": "icpc-2026",
+      "name": {
+        "zhCN": "2026",
+        "en": "2026"
+      },
+      "parentId": "icpc",
+      "sortOrder": 1
+    },
+    {
+      "id": "icpc-2026-shenyang",
+      "name": {
+        "zhCN": "2026 沈阳 ICPC 区域赛",
+        "en": "2026 ICPC Shenyang Regional"
+      },
+      "parentId": "icpc-2026",
+      "sortOrder": 2
+    }
+  ]
+}
