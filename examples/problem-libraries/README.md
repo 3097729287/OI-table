@@ -13,7 +13,7 @@
 
 四份清单都使用 `formatVersion: 1` 和 `releaseVersion: 1`，每份包都是完整快照。包 ID 为 `haloneko/包名`，其中 `haloneko` 同时是作者 ID，`authorName` 是显示昵称。
 
-云端服务支持直接上传这些示例打成的 ZIP。当前分支的桌面导入器仍使用旧格式。
+云端服务支持直接上传这些示例打成的 ZIP。桌面端支持从文件夹或 ZIP 导入同一份清单。
 
 ## 跨包节点声明
 

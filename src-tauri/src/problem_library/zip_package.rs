@@ -193,11 +193,10 @@ mod tests {
     fn manifest(id: &str) -> String {
         serde_json::json!({
             "formatVersion": 1,
-            "libraryId": id,
+            "libraryId": format!("editor/{id}"),
+            "kind": "problem-library",
             "name": { "en": id },
-            "authorId": "editor",
             "releaseVersion": 1,
-            "complete": true,
             "problems": [{
                 "sequence": 1,
                 "folder": "problems",
@@ -238,7 +237,7 @@ mod tests {
 
         let packages = read_zip(file.path()).unwrap();
         assert_eq!(packages.len(), 1);
-        assert_eq!(packages[0].library_id, "standalone");
+        assert_eq!(packages[0].library_id, "editor/standalone");
         assert_eq!(
             packages[0].problems[0].statement.en.as_deref(),
             Some("Solve it.\n")
@@ -260,7 +259,7 @@ mod tests {
             .map(|package| package.library_id.as_str())
             .collect();
         ids.sort_unstable();
-        assert_eq!(ids, ["one", "two"]);
+        assert_eq!(ids, ["editor/one", "editor/two"]);
     }
 
     #[test]

@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { locale, t } from "../../i18n";
-import { Icon } from "../../shared/Icon";
-import { getPersonalRevision, usePersonalRevision } from "../../shared/personalCollections";
+import { Icon } from "../Icon";
+import { getPersonalRevision, usePersonalRevision } from "../personalCollections";
 import {
   getLibraryRevision, listLibraryProblems, localizedLibraryText, useLibraryRevision,
   type LibraryProblemPage, type LibraryProblemQuery,
-} from "../../shared/problemLibrary";
-import { problemTarget } from "../../shared/problemTarget";
+} from "../problemLibrary";
+import { problemTarget } from "../problemTarget";
 import { workspaceTabId, type WorkspaceTarget } from "../../workspace/layout";
 
-type ProblemMenuQuery = Pick<LibraryProblemQuery, "libraryId" | "archiveId" | "tagId" | "untagged" | "personal">;
+type ProblemMenuQuery = Pick<LibraryProblemQuery, "libraryId" | "archiveId" | "unarchived" | "tagId" | "untagged" | "personal">;
 
 interface PageRequest {
   key: string;
@@ -27,11 +27,11 @@ interface PageResult {
 
 const emptyPage: LibraryProblemPage = { items: [], nextCursor: null };
 
-export function useProblemMenu({ libraryId, archiveId, tagId, untagged, personal }: ProblemMenuQuery, expanded: boolean) {
+export function useProblemMenu({ libraryId, archiveId, unarchived, tagId, untagged, personal }: ProblemMenuQuery, expanded: boolean) {
   const revision = useLibraryRevision();
   const collectionRevision = usePersonalRevision();
   const personalRevision = personal ? collectionRevision : undefined;
-  const queryKey = JSON.stringify([libraryId, archiveId, tagId, untagged, personal]);
+  const queryKey = JSON.stringify([libraryId, archiveId, unarchived, tagId, untagged, personal]);
   const key = JSON.stringify([revision, personalRevision, queryKey]);
   const [request, setRequest] = useState<PageRequest>();
   const [result, setResult] = useState<PageResult>();
@@ -48,7 +48,7 @@ export function useProblemMenu({ libraryId, archiveId, tagId, untagged, personal
     const isCurrent = () => active && revision === getLibraryRevision() &&
       (personalRevision === undefined || personalRevision === getPersonalRevision());
     const after = currentRequest?.after;
-    const filters = { libraryId, archiveId, tagId, untagged, personal };
+    const filters = { libraryId, archiveId, unarchived, tagId, untagged, personal };
 
     async function readPages() {
       let page = await listLibraryProblems({ ...filters, after });
@@ -87,7 +87,7 @@ export function useProblemMenu({ libraryId, archiveId, tagId, untagged, personal
       },
     );
     return () => { active = false; };
-  }, [expanded, loading, key, queryKey, pageCount, currentRequest, libraryId, archiveId, tagId, untagged,
+  }, [expanded, loading, key, queryKey, pageCount, currentRequest, libraryId, archiveId, unarchived, tagId, untagged,
     personal, revision, personalRevision]);
 
   function loadPage() {

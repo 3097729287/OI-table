@@ -5,8 +5,6 @@ use serde::{Deserialize, Serialize};
 use super::{LibraryError, Result};
 
 const DEFAULT_GROUP_ID: &str = "default";
-const DEFAULT_GROUP_NAME: &str = "Default favorites";
-const LEGACY_GROUP_IDS: [&str; 3] = ["to-do", "mistakes", "review"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,53 +26,6 @@ pub(crate) struct PersonalCollection {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PersonalMemberships {
     pub(super) favorite_ids: Vec<String>,
-}
-
-fn ensure_default_group(connection: &Connection) -> Result<()> {
-    connection.execute(
-        "INSERT INTO personal_favorite_groups (id, name) VALUES (?1, ?2)
-         ON CONFLICT (id) DO NOTHING",
-        params![DEFAULT_GROUP_ID, DEFAULT_GROUP_NAME],
-    )?;
-    Ok(())
-}
-
-fn has_legacy_groups(connection: &Connection) -> Result<bool> {
-    Ok(connection.query_row(
-        "SELECT EXISTS (SELECT 1 FROM personal_favorite_groups WHERE id IN (?1, ?2, ?3))",
-        LEGACY_GROUP_IDS,
-        |row| row.get(0),
-    )?)
-}
-
-pub(super) fn merge_legacy_groups(connection: &mut Connection) -> Result<()> {
-    if !has_legacy_groups(connection)? {
-        return Ok(());
-    }
-    let write = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    // Another connection may have merged the groups while this one waited for the write lock.
-    if has_legacy_groups(&write)? {
-        ensure_default_group(&write)?;
-        write.execute(
-            "INSERT INTO favorites (group_id, problem_id, created_at)
-             SELECT ?1, problem_id, min(created_at) FROM favorites
-             WHERE group_id IN (?2, ?3, ?4) GROUP BY problem_id
-             ON CONFLICT (group_id, problem_id) DO UPDATE
-             SET created_at = min(favorites.created_at, excluded.created_at)",
-            params![
-                DEFAULT_GROUP_ID,
-                LEGACY_GROUP_IDS[0],
-                LEGACY_GROUP_IDS[1],
-                LEGACY_GROUP_IDS[2],
-            ],
-        )?;
-        write.execute(
-            "DELETE FROM personal_favorite_groups WHERE id IN (?1, ?2, ?3)",
-            LEGACY_GROUP_IDS,
-        )?;
-    }
-    write.commit()?;
-    Ok(())
 }
 
 fn collection_not_found() -> LibraryError {
@@ -114,19 +65,7 @@ fn read_collections(connection: &Connection, id: Option<&str>) -> Result<Vec<Per
 }
 
 pub(super) fn list_collections(connection: &Connection) -> Result<Vec<PersonalCollection>> {
-    let mut groups = read_collections(connection, None)?;
-    if !groups.first().is_some_and(|group| group.builtin) {
-        groups.insert(
-            0,
-            PersonalCollection {
-                id: DEFAULT_GROUP_ID.to_owned(),
-                name: DEFAULT_GROUP_NAME.to_owned(),
-                problem_count: 0,
-                builtin: true,
-            },
-        );
-    }
-    Ok(groups)
+    read_collections(connection, None)
 }
 
 pub(super) fn save_collection(
@@ -218,9 +157,7 @@ pub(super) fn set_membership(
         ));
     }
 
-    if id == DEFAULT_GROUP_ID {
-        ensure_default_group(&write)?;
-    } else if !write.query_row(
+    if !write.query_row(
         "SELECT EXISTS (SELECT 1 FROM personal_favorite_groups WHERE id = ?1)",
         [id],
         |row| row.get::<_, bool>(0),

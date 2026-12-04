@@ -4,7 +4,7 @@ OI-table 的题包由 `manifest.json` 和 UTF-8 Markdown 组成。`formatVersion
 
 题库可以独立定义归档和标签，也可以显式挂载基础包节点。 [四个示例包](../examples/problem-libraries/README.md)
 
-云端服务支持本说明中的清单格式。当前分支的桌面导入器仍使用旧格式。
+云端服务支持本说明中的清单格式。桌面端支持从文件夹或 ZIP 导入同一份清单。
 
 ## 从一题开始
 

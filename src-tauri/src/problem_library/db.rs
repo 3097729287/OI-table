@@ -4,15 +4,19 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBe
 use serde::Serialize;
 
 use super::{
+    identity::Dependency,
+    mounts,
     package::{LocalizedText, Package, Problem},
-    personal, LibraryError, Result,
+    LibraryError, Result,
 };
 
-pub(super) const DATABASE_FILE: &str = "problem-library.sqlite3";
+pub(super) const DATABASE_FILE: &str = "problem-libraries.sqlite3";
 const SCHEMA_VERSION: i64 = 1;
 const SELECT_LIBRARY: &str = "SELECT l.id, l.name_zh_cn, l.name_en, l.release_version, l.status,
     l.author_id, l.author_name_zh_cn, l.author_name_en,
-    (SELECT count(*) FROM problems p WHERE p.library_id = l.id AND p.removed = 0)
+    (SELECT count(*) FROM problems p WHERE p.library_id = l.id AND p.removed = 0), l.kind,
+    (SELECT json_group_array(json_object('libraryId', d.required_id, 'minReleaseVersion', d.min_release_version)
+             ORDER BY d.required_id) FROM package_dependencies d WHERE d.library_id = l.id)
     FROM libraries l";
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -37,6 +41,8 @@ impl LibraryStatus {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LibraryInfo {
     pub(super) id: String,
+    pub(super) kind: String,
+    pub(super) dependencies: Vec<Dependency>,
     pub(super) name: LocalizedText,
     pub(super) author_id: String,
     pub(super) author_name: Option<LocalizedText>,
@@ -69,25 +75,24 @@ pub(super) fn open(path: &Path) -> Result<Connection> {
     connection.busy_timeout(Duration::from_secs(5))?;
     connection.pragma_update(None, "foreign_keys", true)?;
     if schema_version(&connection)? != SCHEMA_VERSION {
-        let migration = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        match schema_version(&migration)? {
+        let initialize = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        match schema_version(&initialize)? {
             0 => {
-                migration.execute_batch(include_str!("migrations/001_initial.sql"))?;
-                migration.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+                initialize.execute_batch(include_str!("schema.sql"))?;
+                initialize.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             }
             SCHEMA_VERSION => (),
             version => {
                 return Err(LibraryError::new(
                     "unsupported_database",
                     format!(
-                        "Unsupported problem library database version {version}. Expected {SCHEMA_VERSION}."
+                        "This development build needs a fresh database. Found schema {version}, expected {SCHEMA_VERSION}."
                     ),
                 ))
             }
         }
-        migration.commit()?;
+        initialize.commit()?;
     }
-    personal::merge_legacy_groups(&mut connection)?;
     Ok(connection)
 }
 
@@ -102,6 +107,14 @@ fn library_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<LibraryInfo> {
     };
     Ok(LibraryInfo {
         id: row.get(0)?,
+        kind: row.get(9)?,
+        dependencies: serde_json::from_str(&row.get::<_, String>(10)?).map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                10,
+                rusqlite::types::Type::Text,
+                Box::new(error),
+            )
+        })?,
         name: LocalizedText {
             zh_cn: row.get(1)?,
             en: row.get(2)?,
@@ -147,21 +160,24 @@ pub(super) fn set_library_status(
             "Reinstall this library with its package first",
         ));
     }
+    if status != LibraryStatus::Enabled {
+        mounts::check_dependents(&transaction, id, status == LibraryStatus::Uninstalled)?;
+    }
     transaction.execute(
         "UPDATE libraries SET status = ?1 WHERE id = ?2",
         params![status.as_str(), id],
     )?;
     library.status = status.as_str().to_owned();
+    if status == LibraryStatus::Enabled {
+        mounts::validate_installation(&transaction, id)?;
+    }
     transaction.commit()?;
     Ok(library)
 }
 
 #[cfg(test)]
 pub(super) fn install(connection: &mut Connection, package: Package) -> Result<ImportSummary> {
-    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let summary = install_package(&transaction, package)?;
-    transaction.commit()?;
-    Ok(summary)
+    Ok(install_batch(connection, vec![package])?.remove(0))
 }
 
 #[cfg(any(desktop, test))]
@@ -183,6 +199,9 @@ pub(super) fn install_batch_checked(
         .into_iter()
         .map(|package| install_package(&transaction, package))
         .collect::<Result<Vec<_>>>()?;
+    for summary in &summaries {
+        mounts::validate_installation(&transaction, &summary.library.id)?;
+    }
     transaction.commit()?;
     Ok(summaries)
 }
@@ -190,13 +209,15 @@ pub(super) fn install_batch_checked(
 fn install_package(transaction: &Transaction<'_>, package: Package) -> Result<ImportSummary> {
     let current = transaction
         .query_row(
-            "SELECT release_version, package_hash, status FROM libraries WHERE id = ?1",
+            "SELECT release_version, package_hash, status, author_id, kind FROM libraries WHERE id = ?1",
             [&package.library_id],
             |row| {
                 Ok((
                     row.get::<_, i64>(0)?,
                     row.get::<_, String>(1)?,
                     row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
                 ))
             },
         )
@@ -207,13 +228,15 @@ fn install_package(transaction: &Transaction<'_>, package: Package) -> Result<Im
     let mut summary = ImportSummary {
         library: LibraryInfo {
             id: package.library_id.clone(),
+            kind: package.kind.as_str().to_owned(),
+            dependencies: package.dependencies.clone(),
             name: package.name.clone(),
             author_id: package.author_id.clone(),
             author_name: package.author_name.clone(),
             release_version: package.release_version,
             status: if current
                 .as_ref()
-                .is_some_and(|(_, _, status)| status == "disabled")
+                .is_some_and(|(_, _, status, _, _)| status == "disabled")
             {
                 "disabled".to_owned()
             } else {
@@ -228,7 +251,13 @@ fn install_package(transaction: &Transaction<'_>, package: Package) -> Result<Im
         restored: 0,
         replayed: false,
     };
-    if let Some((version, hash, status)) = current {
+    if let Some((version, hash, status, author, kind)) = current {
+        if package.author_id != author || package.kind.as_str() != kind {
+            return Err(LibraryError::new(
+                "package_identity_conflict",
+                "An installed package must keep its original author ID and kind",
+            ));
+        }
         if package.release_version < version {
             return Err(LibraryError::new(
                 "stale_release",
@@ -260,28 +289,27 @@ fn install_package(transaction: &Transaction<'_>, package: Package) -> Result<Im
             return Ok(summary);
         }
     }
+    mounts::check_retired_nodes(transaction, &package)?;
     transaction.execute(
         "INSERT INTO libraries (id, name_zh_cn, name_en, release_version, package_hash, status,
-                                author_id, author_name_zh_cn, author_name_en)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+                                author_id, author_name_zh_cn, author_name_en, kind)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
          ON CONFLICT (id) DO UPDATE SET name_zh_cn = excluded.name_zh_cn, name_en = excluded.name_en,
             release_version = excluded.release_version, package_hash = excluded.package_hash,
             status = excluded.status, author_id = excluded.author_id,
             author_name_zh_cn = excluded.author_name_zh_cn, author_name_en = excluded.author_name_en",
         params![package.library_id, package.name.zh_cn, package.name.en, package.release_version,
-                package.hash, summary.library.status, package.author_id, author_name_zh_cn, author_name_en],
+                package.hash, summary.library.status, package.author_id, author_name_zh_cn, author_name_en, package.kind.as_str()],
     )?;
     write_taxonomy(transaction, &package)?;
+    mounts::write_dependencies(transaction, &package)?;
 
     // Track only previously visible rows when calculating removals for a complete snapshot.
-    let mut omitted = std::collections::HashSet::new();
-    if package.complete {
-        let mut query =
-            transaction.prepare("SELECT id FROM problems WHERE library_id = ?1 AND removed = 0")?;
-        omitted = query
-            .query_map([&package.library_id], |row| row.get::<_, String>(0))?
-            .collect::<rusqlite::Result<_>>()?;
-    }
+    let mut query =
+        transaction.prepare("SELECT id FROM problems WHERE library_id = ?1 AND removed = 0")?;
+    let mut omitted: std::collections::HashSet<_> = query
+        .query_map([&package.library_id], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<_>>()?;
     for problem in &package.problems {
         omitted.remove(&problem.id);
         write_problem(transaction, &package, problem, &mut summary)?;
@@ -295,18 +323,16 @@ fn install_package(transaction: &Transaction<'_>, package: Package) -> Result<Im
 }
 
 fn write_taxonomy(transaction: &Transaction<'_>, package: &Package) -> Result<()> {
-    if package.complete {
-        transaction.execute(
-            "UPDATE archives SET removed = 1 WHERE library_id = ?1 AND removed = 0",
-            [&package.library_id],
-        )?;
-    }
+    transaction.execute(
+        "UPDATE archives SET removed = 1 WHERE library_id = ?1 AND removed = 0",
+        [&package.library_id],
+    )?;
     let mut archive = transaction.prepare_cached(
         "INSERT INTO archives (library_id, id, parent_id, name_zh_cn, name_en, sort_order, removed)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0)
          ON CONFLICT (library_id, id) DO UPDATE SET parent_id = excluded.parent_id,
             name_zh_cn = excluded.name_zh_cn, name_en = excluded.name_en,
-            sort_order = excluded.sort_order, removed = 0",
+            sort_order = excluded.sort_order, target_library_id = NULL, target_node_id = NULL, removed = 0",
     )?;
     // The package validates the final tree and SQLite checks parent references at commit.
     for item in &package.archives {
@@ -319,16 +345,49 @@ fn write_taxonomy(transaction: &Transaction<'_>, package: &Package) -> Result<()
             item.sort_order
         ])?;
     }
+    let mut archive_link = transaction.prepare_cached(
+        "INSERT INTO archives (library_id, id, target_library_id, target_node_id) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (library_id, id) DO UPDATE SET parent_id = NULL, name_zh_cn = NULL, name_en = NULL,
+            sort_order = NULL, target_library_id = excluded.target_library_id,
+            target_node_id = excluded.target_node_id, removed = 0",
+    )?;
+    for (id, target) in &package.mounts.archives {
+        archive_link.execute(params![
+            package.library_id,
+            id,
+            target.package_id,
+            target.node_id
+        ])?;
+    }
+    transaction.execute(
+        "UPDATE tags SET removed = 1 WHERE library_id = ?1 AND removed = 0",
+        [&package.library_id],
+    )?;
     let mut tag = transaction.prepare_cached(
-        "INSERT INTO tags (library_id, id, name_zh_cn, name_en) VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT (library_id, id) DO UPDATE SET name_zh_cn = excluded.name_zh_cn, name_en = excluded.name_en",
+        "INSERT INTO tags (library_id, id, name_zh_cn, name_en, parent_id) VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT (library_id, id) DO UPDATE SET name_zh_cn = excluded.name_zh_cn, name_en = excluded.name_en, parent_id = excluded.parent_id,
+            target_library_id = NULL, target_node_id = NULL, removed = 0",
     )?;
     for item in &package.tags {
         tag.execute(params![
             package.library_id,
             item.id,
             item.name.zh_cn,
-            item.name.en
+            item.name.en,
+            item.parent_id
+        ])?;
+    }
+    let mut tag_link = transaction.prepare_cached(
+        "INSERT INTO tags (library_id, id, target_library_id, target_node_id) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (library_id, id) DO UPDATE SET name_zh_cn = NULL, name_en = NULL, parent_id = NULL,
+            target_library_id = excluded.target_library_id, target_node_id = excluded.target_node_id, removed = 0",
+    )?;
+    for (id, target) in &package.mounts.tags {
+        tag_link.execute(params![
+            package.library_id,
+            id,
+            target.package_id,
+            target.node_id
         ])?;
     }
     Ok(())
@@ -366,30 +425,36 @@ fn write_problem(
             summary.updated += 1;
         }
     } else {
-        transaction.prepare_cached(
-            "INSERT INTO problems (id, library_id, author_id, sequence, content_version, content_hash)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        )?.execute(params![problem.id, package.library_id, problem.author_id, problem.sequence, package.release_version, problem.hash])?;
+        transaction
+            .prepare_cached(
+                "INSERT INTO problems (id, library_id, sequence, content_version, content_hash)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?
+            .execute(params![
+                problem.id,
+                package.library_id,
+                problem.sequence,
+                package.release_version,
+                problem.hash
+            ])?;
         summary.inserted += 1;
     }
 
     let version = package.release_version;
-    let author = problem.author_name.as_ref();
     transaction
         .prepare_cached(
-            "INSERT INTO problem_versions (problem_id, content_version, title_zh_cn, title_en,
-             statement_zh_cn, statement_en, author_name_zh_cn, author_name_en, rating, archive_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            "INSERT INTO problem_versions (problem_id, library_id, content_version, title_zh_cn,
+             title_en, statement_zh_cn, statement_en, rating, archive_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
         )?
         .execute(params![
             problem.id,
+            package.library_id,
             version,
             problem.title.zh_cn,
             problem.title.en,
             problem.statement.zh_cn,
             problem.statement.en,
-            author.and_then(|text| text.zh_cn.as_deref()),
-            author.and_then(|text| text.en.as_deref()),
             problem.rating,
             problem.archive_id
         ])?;

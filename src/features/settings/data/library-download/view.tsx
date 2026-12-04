@@ -1,15 +1,16 @@
 import { useEffect, useState } from "react";
-import { locale, t } from "../../../../i18n";
+import { t } from "../../../../i18n";
 import { StatusMessage } from "../../../../shared/StatusMessage";
 import { FormDialog } from "../../../../shared/ui/FormDialog";
 import { RetryButton } from "../../../../shared/ui/RetryButton";
 import {
-  downloadCloudProblemLibrary, listCloudProblemLibraries, listProblemLibraries, localizedLibraryText,
+  downloadCloudProblemLibrary, listCloudProblemLibraries, listProblemLibraries,
   planCloudProblemLibrary, useLibraryRevision, type CloudInstallPlan, type CloudLibrary, type ProblemLibrary,
 } from "../../../../shared/problemLibrary";
 import { useSettings } from "../../../../shared/settings";
 import type { WorkspaceViewOptions, WorkspaceViewProps } from "../../../../workspace/views";
 import { ErrorDetails, operationError } from "../library-management/feedback";
+import { LibraryPackageTable, libraryPackageName } from "../LibraryPackageTable";
 import "../library-management/library-management.css";
 import "./library-download.css";
 
@@ -19,10 +20,6 @@ export const workspaceView = {
   icon: "catalog",
   singleton: true,
 } satisfies WorkspaceViewOptions;
-
-function nameOf(library: CloudLibrary) {
-  return localizedLibraryText(library.name, locale) || library.libraryId;
-}
 
 function downloadAction(library: CloudLibrary, local: ProblemLibrary | undefined) {
   if (!local) return "libraryDownloadInstall";
@@ -74,7 +71,7 @@ function DownloadDialog({ library, onClose, onInstalled }: {
   }
 
   return (
-    <FormDialog title={nameOf(library)} busy={downloading}
+    <FormDialog title={libraryPackageName(library)} busy={downloading}
       status={downloading ? t("libraryDownloadInstalling") : undefined}
       submitting={downloading} submitLabel={t("libraryDownloadApply")}
       submitDisabled={!plan?.packages.length} onSubmit={() => void install()} onClose={onClose}>
@@ -95,7 +92,7 @@ function DownloadDialog({ library, onClose, onInstalled }: {
         </> : plan.packages.length ? <>
           <p>{t("libraryDownloadOrder")}</p>
           <ol className="library-download__requirements">
-            {plan.packages.map((item) => <li key={item.libraryId}>{nameOf(item)} · v{item.releaseVersion}</li>)}
+            {plan.packages.map((item) => <li key={item.libraryId}>{libraryPackageName(item)} · v{item.releaseVersion}</li>)}
           </ol>
         </> : <StatusMessage state="empty">{t("libraryDownloadCurrent")}</StatusMessage>}
     </FormDialog>
@@ -149,34 +146,22 @@ export default function LibraryDownloadView({ title, open }: WorkspaceViewProps)
           <RetryButton onRetry={refresh} />
         </div> : current.libraries.length ? (
           <div className="library-management__section">
-            <table className="library-management__table library-download__table">
-              <thead><tr>
-                <th scope="col">{t("libraryManagementColumnLibrary")}</th>
-                <th scope="col">{t("libraryDownloadLocalVersion")}</th>
-                <th scope="col">{t("libraryManagementColumnActions")}</th>
-              </tr></thead>
-              <tbody>{current.libraries.map((library) => {
+            <LibraryPackageTable libraries={current.libraries} stateLabel={t("libraryDownloadLocalVersion")}
+              renderState={(library) => {
+                const local = localById.get(library.libraryId);
+                return local && local.status !== "uninstalled" ? `v${local.releaseVersion}` : "—";
+              }}
+              renderActions={(library, nameId) => {
                 const local = localById.get(library.libraryId);
                 const action = downloadAction(library, local);
-                return <tr key={library.libraryId}>
-                  <th scope="row">
-                    <div className="library-management__identity" data-selectable>
-                      <div className="library-management__name-line">
-                        <span className="library-management__name">{nameOf(library)}</span>
-                        <span className="library-management__version">v{library.releaseVersion}</span>
-                      </div>
-                      <span className="library-management__id">{library.libraryId}</span>
-                    </div>
-                  </th>
-                  <td>{local && local.status !== "uninstalled" ? `v${local.releaseVersion}` : "—"}</td>
-                  <td>{action ? <button type="button" className="ui-field library-management__button" data-variant="quiet"
-                    aria-label={`${t(action)} ${nameOf(library)}`} onClick={() => { setInstalled(undefined); setSelected(library); }}>
+                return action ? (
+                  <button type="button" className="ui-field library-management__button" data-variant="quiet"
+                    aria-describedby={nameId} onClick={() => { setInstalled(undefined); setSelected(library); }}>
                     {t(action)}
-                  </button> : t(local && local.releaseVersion > library.releaseVersion
-                    ? "libraryDownloadLocalNewer" : "libraryDownloadCurrent")}</td>
-                </tr>;
-              })}</tbody>
-            </table>
+                  </button>
+                ) : t(local && local.releaseVersion > library.releaseVersion
+                  ? "libraryDownloadLocalNewer" : "libraryDownloadCurrent");
+              }} />
           </div>
         ) : <StatusMessage state="empty">{t("libraryDownloadEmpty")}</StatusMessage>}
       {selected && <DownloadDialog key={selected.libraryId} library={selected} onClose={() => setSelected(undefined)}

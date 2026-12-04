@@ -11,7 +11,8 @@ use tauri::{AppHandle, Manager, Url};
 
 use super::{
     db::{self, ImportSummary, LibraryInfo},
-    package::{validate_segment, LocalizedText, Package, MAX_IMPORT_BYTES},
+    identity::{package_namespace, valid_counter, validate_dependencies, Dependency, PackageKind},
+    package::{LocalizedText, Package, FORMAT_VERSION, MAX_IMPORT_BYTES},
     run, zip_package, LibraryError, Result,
 };
 use crate::{settings, storage::Storage};
@@ -21,14 +22,9 @@ const MAX_ZIP_BYTES: usize = 40 * 1024 * 1024;
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Dependency {
-    library_id: String,
-    min_release_version: i64,
-}
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub(crate) struct CloudLibrary {
+    format_version: u32,
+    kind: PackageKind,
     library_id: String,
     name: LocalizedText,
     release_version: i64,
@@ -74,10 +70,6 @@ fn response_error(message: impl Into<String>) -> LibraryError {
 
 fn network_error(error: reqwest::Error) -> LibraryError {
     LibraryError::new("cloud_connection", error.without_url().to_string())
-}
-
-fn valid_version(version: i64) -> bool {
-    (1..=(1_i64 << 53) - 1).contains(&version)
 }
 
 impl CloudClient {
@@ -142,10 +134,14 @@ impl CloudClient {
         catalog
             .libraries
             .sort_by(|a, b| a.library_id.cmp(&b.library_id));
-        for library in &catalog.libraries {
-            validate_segment(&library.library_id, "libraryId")?;
-            validate_segment(&library.author_id, "authorId")?;
-            if !valid_version(library.release_version)
+        for library in &mut catalog.libraries {
+            if package_namespace(&library.library_id)? != library.author_id {
+                return Err(response_error(
+                    "The advertised author does not match the package namespace",
+                ));
+            }
+            if library.format_version != FORMAT_VERSION
+                || !valid_counter(library.release_version)
                 || library.size_bytes == 0
                 || library.size_bytes > MAX_ZIP_BYTES
                 || library.sha256.len() != 64
@@ -158,14 +154,11 @@ impl CloudClient {
                     "The server returned invalid release metadata",
                 ));
             }
-            for dependency in &library.dependencies {
-                validate_segment(&dependency.library_id, "libraryId")?;
-                if !valid_version(dependency.min_release_version) {
-                    return Err(response_error(
-                        "The server returned an invalid dependency version",
-                    ));
-                }
-            }
+            library
+                .dependencies
+                .sort_unstable_by(|left, right| left.library_id.cmp(&right.library_id));
+            validate_dependencies(&library.library_id, &library.dependencies)
+                .map_err(|error| response_error(error.message))?;
         }
         if catalog
             .libraries
@@ -178,7 +171,8 @@ impl CloudClient {
     }
 
     async fn download(&self, library: &CloudLibrary) -> Result<Vec<u8>> {
-        let mut url = self.endpoint(&[&library.library_id, "download"]);
+        let route_id = library.library_id.replace('/', "~");
+        let mut url = self.endpoint(&[&route_id, "download"]);
         url.query_pairs_mut().append_pair("sha256", &library.sha256);
         let response = self.get(url).await?;
         let bytes = read_response(response, library.size_bytes).await?;
@@ -269,8 +263,14 @@ impl Catalog {
                             "The server reported a circular dependency",
                         ));
                     }
+                    if current.is_some_and(|library| library.status == "disabled") {
+                        return Err(LibraryError::new(
+                            "missing_prerequisite",
+                            format!("Enable the prerequisite package {id} first"),
+                        ));
+                    }
                     if current.is_some_and(|library| {
-                        library.status != "uninstalled"
+                        library.status == "enabled"
                             && library.release_version >= dependency.min_release_version
                     }) {
                         let minimum = result.local_requirements.entry(id.to_owned()).or_default();
@@ -327,8 +327,17 @@ pub(crate) async fn list_cloud_problem_libraries(app: AppHandle) -> Result<Vec<C
     Ok(CloudClient::from_settings(&app)?.catalog().await?.libraries)
 }
 
-async fn local_libraries(app: AppHandle) -> Result<Vec<LibraryInfo>> {
-    run(app, |path| db::list_libraries(&db::open(path)?)).await
+async fn make_plan(
+    app: AppHandle,
+    client: &CloudClient,
+    library_id: String,
+) -> Result<InstallPlan> {
+    let catalog = client.catalog().await?;
+    run(app, move |path| {
+        let connection = db::open(path)?;
+        catalog.plan(&library_id, &db::list_libraries(&connection)?)
+    })
+    .await
 }
 
 fn decode_download(
@@ -342,7 +351,9 @@ fn decode_download(
         if package.library_id == release.library_id
             && package.release_version == release.release_version
             && package.author_id == release.author_id
-            && package.complete
+            && package.kind == release.kind
+            && package.dependencies == release.dependencies
+            && package.problems.len() as u64 == release.problem_count
         {
             return Ok(package);
         }
@@ -357,8 +368,8 @@ pub(crate) async fn plan_cloud_problem_library(
     app: AppHandle,
     library_id: String,
 ) -> Result<InstallPlan> {
-    let catalog = CloudClient::from_settings(&app)?.catalog().await?;
-    catalog.plan(&library_id, &local_libraries(app).await?)
+    let client = CloudClient::from_settings(&app)?;
+    make_plan(app, &client, library_id).await
 }
 
 #[tauri::command]
@@ -368,8 +379,7 @@ pub(crate) async fn download_cloud_problem_library(
     expected: Vec<String>,
 ) -> Result<Vec<ImportSummary>> {
     let client = CloudClient::from_settings(&app)?;
-    let catalog = client.catalog().await?;
-    let plan = catalog.plan(&library_id, &local_libraries(app.clone()).await?)?;
+    let plan = make_plan(app.clone(), &client, library_id).await?;
     if plan.packages.is_empty()
         || !plan
             .packages
@@ -405,7 +415,7 @@ pub(crate) async fn download_cloud_problem_library(
             for (id, version) in plan.local_requirements {
                 if !locals.iter().any(|library| {
                     library.id == id
-                        && library.status != "uninstalled"
+                        && library.status == "enabled"
                         && library.release_version >= version
                 }) {
                     return Err(LibraryError::new(
@@ -435,7 +445,8 @@ mod tests {
     fn release(id: &str, version: i64, dependencies: &[(&str, i64)]) -> CloudLibrary {
         serde_json::from_value(json!({
             "libraryId": id, "name": {"en": id}, "releaseVersion": version, "problemCount": 0,
-            "authorId": "test", "dependencies": dependencies.iter().map(|(id, version)| json!({
+            "formatVersion": 1, "kind": "problem-library", "authorId": package_namespace(id).unwrap(),
+            "dependencies": dependencies.iter().map(|(id, version)| json!({
                 "libraryId": id, "minReleaseVersion": version,
             })).collect::<Vec<_>>(), "sizeBytes": 1, "sha256": "0".repeat(64),
         }))
@@ -446,22 +457,24 @@ mod tests {
     fn plan_orders_dependencies_and_reuses_a_sufficient_local_release() -> Result<()> {
         let catalog = Catalog {
             libraries: vec![
-                release("base", 1, &[]),
-                release("left", 1, &[("base", 2)]),
-                release("right", 1, &[("base", 1)]),
-                release("top", 1, &[("left", 1), ("right", 1)]),
+                release("test/base", 1, &[]),
+                release("test/left", 1, &[("test/base", 2)]),
+                release("test/right", 1, &[("test/base", 1)]),
+                release("test/top", 1, &[("test/left", 1), ("test/right", 1)]),
             ],
         };
-        let missing = catalog.plan("top", &[])?;
+        let missing = catalog.plan("test/top", &[])?;
         assert!(missing.packages.is_empty());
-        assert_eq!(missing.missing_prerequisites[0].required_by, "left");
+        assert_eq!(missing.missing_prerequisites[0].required_by, "test/left");
         assert_eq!(
             missing.missing_prerequisites[0].available_release_version,
             Some(1)
         );
 
-        let local = LibraryInfo {
-            id: "base".into(),
+        let mut local = LibraryInfo {
+            id: "test/base".into(),
+            kind: "problem-library".into(),
+            dependencies: vec![],
             name: LocalizedText {
                 zh_cn: None,
                 en: Some("Base".into()),
@@ -472,15 +485,21 @@ mod tests {
             status: "enabled".into(),
             problem_count: 0,
         };
-        let plan = catalog.plan("top", &[local])?;
+        let plan = catalog.plan("test/top", std::slice::from_ref(&local))?;
         assert_eq!(
             plan.packages
                 .iter()
                 .map(|item| item.library_id.as_str())
                 .collect::<Vec<_>>(),
-            ["left", "right", "top"]
+            ["test/left", "test/right", "test/top"]
         );
-        assert_eq!(plan.local_requirements["base"], 2);
+        assert_eq!(plan.local_requirements["test/base"], 2);
+        local.status = "disabled".into();
+        let failure = catalog
+            .plan("test/top", &[local])
+            .err()
+            .expect("disabled prerequisite must block installation");
+        assert_eq!(failure.code, "missing_prerequisite");
         Ok(())
     }
 
@@ -499,7 +518,7 @@ mod tests {
             assert_eq!(
                 line.trim(),
                 format!(
-                    "GET /catalog/api/libraries/base/download?sha256={} HTTP/1.1",
+                    "GET /catalog/api/libraries/publisher~base/download?sha256={} HTTP/1.1",
                     "0".repeat(64)
                 )
             );
@@ -512,7 +531,7 @@ mod tests {
                 .unwrap();
         });
         let client = CloudClient::new(Url::parse(&format!("http://{address}/catalog")).unwrap())?;
-        let release = release("base", 1, &[]);
+        let release = release("publisher/base", 1, &[]);
         let outcome = tauri::async_runtime::block_on(client.download(&release));
         assert_eq!(outcome.unwrap_err().code, "cloud_checksum");
         served.join().unwrap();
@@ -524,7 +543,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let mut db = db::open(&folder.path().join(db::DATABASE_FILE))?;
         for version in [1, 2] {
-            let release = release("base", version, &[]);
+            let release = release("test/base", version, &[]);
             let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
             zip.start_file(
                 "wrapped/manifest.json",
@@ -533,15 +552,12 @@ mod tests {
             .unwrap();
             zip.write_all(
                 &serde_json::to_vec(&json!({
-                    "formatVersion": 1, "libraryId": "base", "name": { "en": "Base" },
-                    "authorId": "test", "releaseVersion": version, "complete": true, "problems": [],
+                    "formatVersion": 1, "kind": "problem-library", "libraryId": "test/base",
+                    "name": { "en": "Base" }, "releaseVersion": version, "problems": [],
                 }))
                 .unwrap(),
             )
             .unwrap();
-            zip.start_file("cloud.json", zip::write::SimpleFileOptions::default())
-                .unwrap();
-            zip.write_all(b"{\"dependencies\":[]}").unwrap();
             let mut budget = MAX_IMPORT_BYTES;
             let downloaded =
                 decode_download(zip.finish().unwrap().into_inner(), &release, &mut budget)?;

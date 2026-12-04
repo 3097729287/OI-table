@@ -8,17 +8,121 @@ use super::{
     db::{self, ImportSummary, LibraryStatus},
     package::{self, PackageFile},
     personal::{self, CollectionRequest},
-    query::{self, PersonalScope, ProblemQuery},
+    query::{self, Dimension, PersonalScope, ProblemQuery},
     Result,
 };
 
-const BASICS: &str = "example-basics";
-const GRAPHS: &str = "example-graphs";
-const RANGE_SUMS: &str = "example-basics:demo:1";
-const PARENTHESIS_DEPTH: &str = "example-basics:demo:2";
-const COMPONENTS: &str = "example-graphs:demo:1";
+const BASICS: &str = "demo/example-basics";
+const GRAPHS: &str = "demo/example-graphs";
+const RANGE_SUMS: &str = "demo/example-basics:1";
+const PARENTHESIS_DEPTH: &str = "demo/example-basics:2";
+const COMPONENTS: &str = "demo/example-graphs:1";
 
 fn fixture_files(library: &str) -> Vec<PackageFile> {
+    let (mut manifest, documents): (Value, &[(&str, &str)]) = match library {
+        BASICS => (
+            json!({
+                "name": {"zhCN": "基础算法示例库", "en": "Basic Algorithms Example Library"},
+                "archives": [
+                    {"id": "algorithms", "name": {"en": "Basic Algorithms"}},
+                    {"id": "sequences", "parentId": "algorithms", "name": {"en": "Sequences"}}
+                ],
+                "tags": [
+                    {"id": "prefix-sums", "name": {"zhCN": "前缀和", "en": "Prefix Sums"}},
+                    {"id": "scan", "name": {"zhCN": "线性扫描", "en": "Linear Scan"}}
+                ],
+                "problems": [
+                    {
+                        "sequence": 1, "folder": "range-sums", "rating": 900,
+                        "archiveId": "sequences", "tags": ["prefix-sums"],
+                        "title": {"zhCN": "区间求和", "en": "Range Sums"},
+                        "solutions": [{"id": "prefix-sums", "title": {"zhCN": "前缀和", "en": "Prefix Sums"}}]
+                    },
+                    {
+                        "sequence": 2, "folder": "parenthesis-depth", "rating": 800,
+                        "archiveId": "sequences", "tags": ["scan"],
+                        "title": {"zhCN": "括号深度", "en": "Parenthesis Depth"},
+                        "solutions": [{"id": "counter", "title": {"zhCN": "维护深度", "en": "Track the Depth"}}]
+                    }
+                ]
+            }),
+            &[
+                ("range-sums/statement.zh-cn.md", "求区间和，包含两端。"),
+                (
+                    "range-sums/statement.en.md",
+                    "Sum each interval with inclusive endpoints.",
+                ),
+                ("range-sums/solution.zh-cn.md", "用前缀和求区间和。"),
+                ("range-sums/solution.en.md", "Subtract the prefix sums."),
+                (
+                    "parenthesis-depth/statement.zh-cn.md",
+                    "求括号序列的最大深度。",
+                ),
+                (
+                    "parenthesis-depth/statement.en.md",
+                    "Find the maximum nesting depth.",
+                ),
+                (
+                    "parenthesis-depth/solution.zh-cn.md",
+                    "扫描时维护当前深度。",
+                ),
+                (
+                    "parenthesis-depth/solution.en.md",
+                    "Track the current depth while scanning.",
+                ),
+            ],
+        ),
+        GRAPHS => (
+            json!({
+                "name": {"zhCN": "图论示例库", "en": "Graph Theory Example Library"},
+                "archives": [{"id": "graphs", "name": {"en": "Graph Theory"}}],
+                "tags": [{"id": "traversal", "name": {"zhCN": "图遍历", "en": "Graph Traversal"}}],
+                "problems": [{
+                    "sequence": 1, "folder": "connected-components", "rating": 1000,
+                    "archiveId": "graphs", "tags": ["traversal"],
+                    "title": {"zhCN": "连通分量", "en": "Connected Components"},
+                    "solutions": [{"id": "traversal", "title": {"zhCN": "逐个遍历分量", "en": "Traverse Each Component"}}]
+                }]
+            }),
+            &[
+                (
+                    "connected-components/statement.zh-cn.md",
+                    "求无向图的连通分量数。",
+                ),
+                (
+                    "connected-components/statement.en.md",
+                    "Count the connected components.",
+                ),
+                (
+                    "connected-components/solution.zh-cn.md",
+                    "从未访问的顶点开始遍历。",
+                ),
+                (
+                    "connected-components/solution.en.md",
+                    "Traverse from each unvisited vertex.",
+                ),
+            ],
+        ),
+        _ => panic!("unknown test library {library}"),
+    };
+    manifest["formatVersion"] = json!(1);
+    manifest["kind"] = json!("problem-library");
+    manifest["libraryId"] = json!(library);
+    manifest["releaseVersion"] = json!(1);
+    manifest["authorName"] = json!({"zhCN": "示例作者", "en": "Example Author"});
+
+    let mut files = vec![PackageFile {
+        path: package::MANIFEST_PATH.into(),
+        text: manifest.to_string(),
+    }];
+    files.extend(documents.iter().map(|&(path, text)| PackageFile {
+        path: path.into(),
+        text: text.into(),
+    }));
+    files
+}
+
+fn package_files(root: &Path) -> Vec<PackageFile> {
     fn read_directory(root: &Path, directory: &Path, files: &mut Vec<PackageFile>) {
         for entry in fs::read_dir(directory).unwrap() {
             let path = entry.unwrap().path();
@@ -38,16 +142,9 @@ fn fixture_files(library: &str) -> Vec<PackageFile> {
         }
     }
 
-    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../examples/problem-libraries")
-        .join(library);
     let mut files = Vec::new();
-    read_directory(&root, &root, &mut files);
+    read_directory(root, root, &mut files);
     files.sort_by(|left, right| left.path.cmp(&right.path));
-    if library == BASICS {
-        // Keep version-history scenarios independent of updates to the published example.
-        edit_manifest(&mut files, |manifest| manifest["releaseVersion"] = json!(1));
-    }
     files
 }
 
@@ -78,12 +175,11 @@ fn replace_text(files: &mut [PackageFile], path: &str, text: &str) {
         .text = text.to_owned();
 }
 
-fn single_problem_release(version: i64, complete: bool, statement: &str) -> Vec<PackageFile> {
+fn single_problem_release(version: i64, statement: &str) -> Vec<PackageFile> {
     let mut files = fixture_files(BASICS);
     files.retain(|file| !file.path.starts_with("parenthesis-depth/"));
     edit_manifest(&mut files, |manifest| {
         manifest["releaseVersion"] = json!(version);
-        manifest["complete"] = json!(complete);
         manifest["problems"].as_array_mut().unwrap().truncate(1);
     });
     replace_text(&mut files, "range-sums/statement.en.md", statement);
@@ -96,6 +192,226 @@ fn test_database() -> (TempDir, Connection) {
     (directory, connection)
 }
 
+#[cfg(desktop)]
+#[test]
+fn resolves_shared_nodes_when_installing_the_public_examples() {
+    use std::io::Write;
+
+    let (directory, mut connection) = test_database();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/problem-libraries");
+    let contest = "haloneko/contest-archives";
+    let shenyang = "haloneko/icpc-2026-shenyang";
+    let tag = "haloneko/algorithm-tags:graph-traversal";
+    let alone = super::local_directory::read_directory(&root.join("icpc-2026-shenyang")).unwrap();
+    assert_eq!(
+        db::install_batch(&mut connection, alone).unwrap_err().code,
+        "missing_prerequisite"
+    );
+    assert!(db::list_libraries(&connection).unwrap().is_empty());
+
+    let mut broken = super::local_directory::read_directory(&root).unwrap();
+    let shenyang_package = broken
+        .iter_mut()
+        .find(|package| package.library_id == shenyang)
+        .unwrap();
+    shenyang_package
+        .mounts
+        .tags
+        .get_mut("graph-walk")
+        .unwrap()
+        .node_id = "missing".into();
+    assert_eq!(
+        db::install_batch(&mut connection, broken).unwrap_err().code,
+        "invalid_mount"
+    );
+    assert!(db::list_libraries(&connection).unwrap().is_empty());
+
+    let mut packages = Vec::new();
+    for name in [
+        "icpc-2026-shenyang",
+        "example-library",
+        "contest-archives",
+        "algorithm-tags",
+    ] {
+        let path = directory.path().join(format!("{name}.zip"));
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        for file in package_files(&root.join(name).join("library")) {
+            zip.start_file(
+                format!("library/{}", file.path),
+                zip::write::SimpleFileOptions::default(),
+            )
+            .unwrap();
+            zip.write_all(file.text.as_bytes()).unwrap();
+        }
+        drop(zip.finish().unwrap());
+        packages.extend(super::zip_package::read_zip(&path).unwrap());
+    }
+    db::install_batch(&mut connection, packages).unwrap();
+    let all_archives = navigation(&connection, Dimension::Archives, None, None);
+    let icpc = format!("{contest}:icpc");
+    let icpc_root = all_archives
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["id"] == icpc)
+        .unwrap();
+    assert_eq!(icpc_root["subtreeProblemCount"], 8);
+    let scoped = archives(&connection, shenyang, None);
+    assert_eq!(scoped[0]["id"], icpc);
+    assert_eq!(scoped[0]["subtreeProblemCount"], 8);
+    assert_eq!(
+        listed_ids(
+            &connection,
+            ProblemQuery {
+                library_id: Some(shenyang.into()),
+                archive_id: Some(icpc),
+                include_descendants: true,
+                ..ProblemQuery::default()
+            }
+        )
+        .len(),
+        8
+    );
+    assert_eq!(
+        listed_ids(
+            &connection,
+            ProblemQuery {
+                tag_id: Some(tag.into()),
+                ..ProblemQuery::default()
+            }
+        ),
+        [
+            "haloneko/example-library:2",
+            "haloneko/icpc-2026-shenyang:8"
+        ]
+    );
+    let groups = navigation(
+        &connection,
+        Dimension::Tags,
+        None,
+        Some("haloneko/algorithm-tags:graph-theory"),
+    );
+    let graph = groups
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|group| group["id"] == tag)
+        .unwrap();
+    assert_eq!(graph["problemCount"], 2);
+
+    let mut tag_package = vec![PackageFile {
+        path: "manifest.json".into(),
+        text: fs::read_to_string(root.join("algorithm-tags/library/manifest.json")).unwrap(),
+    }];
+    edit_manifest(&mut tag_package, |manifest| {
+        manifest["releaseVersion"] = json!(manifest["releaseVersion"].as_i64().unwrap() + 1);
+        let graph = manifest["tags"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|node| node["id"] == "graph-traversal")
+            .unwrap();
+        graph["name"]["en"] = json!("Traversing graphs");
+    });
+    install(&mut connection, tag_package).unwrap();
+    let graph_problem = detail(&connection, "haloneko/example-library:2", None);
+    assert_eq!(graph_problem["tags"][0]["name"]["en"], "Traversing graphs");
+    assert_eq!(
+        db::set_library_status(&mut connection, contest, LibraryStatus::Uninstalled)
+            .unwrap_err()
+            .code,
+        "package_in_use"
+    );
+}
+
+fn scoped_archive(id: &str, version: i64, nodes: Value) -> PackageFile {
+    PackageFile {
+        path: "manifest.json".into(),
+        text: json!({
+            "formatVersion": 1, "kind": "archive-library", "libraryId": id,
+            "name": {"en": "Archive"}, "releaseVersion": version,
+            "archives": nodes
+        })
+        .to_string(),
+    }
+}
+
+#[test]
+fn namespaced_author_nickname_changes_without_a_new_problem_version() {
+    let (_directory, mut connection) = test_database();
+    let release = |version, nickname| {
+        let mut files = fixture_files(GRAPHS);
+        edit_manifest(&mut files, |manifest| {
+            manifest["libraryId"] = json!("curator/graph-problems");
+            manifest["releaseVersion"] = json!(version);
+            manifest["authorName"] = json!({"en": nickname});
+        });
+        files
+    };
+    let first = install(&mut connection, release(1, "Original nickname")).unwrap();
+    assert_eq!(first.library.author_id, "curator");
+    let id = "curator/graph-problems:1";
+    assert_eq!(
+        detail(&connection, id, None)["authorName"]["en"],
+        "Original nickname"
+    );
+
+    let updated = install(&mut connection, release(2, "New nickname")).unwrap();
+    assert_eq!((updated.updated, updated.unchanged), (0, 1));
+    let problem = detail(&connection, id, None);
+    assert_eq!(problem["contentVersion"], 1);
+    assert_eq!(problem["authorId"], "curator");
+    assert_eq!(problem["authorName"]["en"], "New nickname");
+
+    let mut spoofed = release(3, "New nickname");
+    edit_manifest(&mut spoofed, |manifest| {
+        manifest["authorId"] = json!("different")
+    });
+    assert_eq!(
+        install(&mut connection, spoofed).unwrap_err().code,
+        "invalid_package"
+    );
+}
+
+#[test]
+fn isolates_archive_ids_and_rejects_retired_nodes() {
+    let (_directory, mut connection) = test_database();
+    let install_archive = |connection: &mut Connection, id, version, nodes| {
+        install(connection, vec![scoped_archive(id, version, nodes)])
+    };
+    let a = "first/contest";
+    let b = "first/other";
+    install_archive(
+        &mut connection,
+        a,
+        1,
+        json!([{"id": "round", "name": {"en": "First"}}]),
+    )
+    .unwrap();
+    install_archive(
+        &mut connection,
+        b,
+        1,
+        json!([{"id": "round", "name": {"en": "Second"}}]),
+    )
+    .unwrap();
+    assert_eq!(archives(&connection, a, None)[0]["name"]["en"], "First");
+    assert_eq!(archives(&connection, b, None)[0]["name"]["en"], "Second");
+    install_archive(&mut connection, a, 2, json!([])).unwrap();
+    assert_eq!(
+        install_archive(
+            &mut connection,
+            a,
+            3,
+            json!([{"id": "round", "name": {"en": "Reused"}}]),
+        )
+        .unwrap_err()
+        .code,
+        "retired_node"
+    );
+    assert_eq!(archives(&connection, a, None), json!([]));
+}
+
 fn install(connection: &mut Connection, files: Vec<PackageFile>) -> Result<ImportSummary> {
     db::install(connection, package::read_package(files)?)
 }
@@ -104,21 +420,82 @@ fn detail(connection: &Connection, id: &str, version: Option<i64>) -> Value {
     serde_json::to_value(query::get_problem(connection, id, version).unwrap()).unwrap()
 }
 
-fn archives(connection: &Connection, library_id: &str, parent_id: Option<&str>) -> Value {
-    serde_json::to_value(query::archive_children(connection, library_id, parent_id).unwrap())
-        .unwrap()
+fn navigation(
+    connection: &Connection,
+    dimension: Dimension,
+    library: Option<&str>,
+    parent: Option<&str>,
+) -> Value {
+    serde_json::to_value(
+        query::navigation_children(connection, dimension, library, parent).unwrap(),
+    )
+    .unwrap()
+}
+
+fn archives(connection: &Connection, library: &str, parent: Option<&str>) -> Value {
+    navigation(connection, Dimension::Archives, Some(library), parent)
 }
 
 fn listed_ids(connection: &Connection, filters: ProblemQuery) -> Vec<String> {
-    let page = serde_json::to_value(query::list_problems(connection, filters).unwrap()).unwrap();
-    let mut ids: Vec<_> = page["items"]
+    page_ids(query::list_problems(connection, filters).unwrap())
+}
+
+fn page_ids(page: query::ProblemPage) -> Vec<String> {
+    serde_json::to_value(page).unwrap()["items"]
         .as_array()
         .unwrap()
         .iter()
         .map(|item| item["id"].as_str().unwrap().to_owned())
-        .collect();
-    ids.sort();
-    ids
+        .collect()
+}
+
+#[test]
+fn lists_problems_in_numeric_id_order_across_pages_and_libraries() {
+    let (_directory, mut connection) = test_database();
+    install(&mut connection, fixture_files(GRAPHS)).unwrap();
+    let mut basics = fixture_files(BASICS);
+    basics.retain(|file| !file.path.starts_with("parenthesis-depth/"));
+    edit_manifest(&mut basics, |manifest| {
+        let template = manifest["problems"][0].clone();
+        manifest["problems"] = Value::Array(
+            (1..=52)
+                .rev()
+                .map(|sequence| {
+                    let mut problem = template.clone();
+                    problem["sequence"] = json!(sequence);
+                    problem
+                })
+                .collect(),
+        );
+    });
+    install(&mut connection, basics).unwrap();
+
+    let first = query::list_problems(&connection, ProblemQuery::default()).unwrap();
+    assert_eq!(first.next_cursor.as_deref(), Some("demo/example-basics:50"));
+    let after = first.next_cursor.clone();
+    assert_eq!(
+        page_ids(first),
+        (1..=50)
+            .map(|sequence| format!("{BASICS}:{sequence}"))
+            .collect::<Vec<_>>()
+    );
+    let second = query::list_problems(
+        &connection,
+        ProblemQuery {
+            after,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(second.next_cursor.is_none());
+    assert_eq!(
+        page_ids(second),
+        [
+            "demo/example-basics:51",
+            "demo/example-basics:52",
+            COMPONENTS
+        ]
+    );
 }
 
 #[test]
@@ -149,7 +526,7 @@ fn installs_two_bilingual_libraries_with_independent_releases() {
                 entry.problem_count
             ))
             .collect::<Vec<_>>(),
-        [(BASICS, 1, 2), (GRAPHS, 7, 1)]
+        [(BASICS, 1, 2), (GRAPHS, 1, 1)]
     );
     let serialized = serde_json::to_value(&libraries[0]).unwrap();
     assert_eq!(serialized["problemCount"], 2);
@@ -190,7 +567,7 @@ fn installs_two_bilingual_libraries_with_independent_releases() {
         .as_str()
         .unwrap()
         .contains("prefix sums"));
-    assert_eq!(basic["archiveId"], "sequences");
+    assert_eq!(basic["archiveId"], format!("{BASICS}:sequences"));
     assert_eq!(basic["rating"], 900);
 
     let graph = detail(&connection, COMPONENTS, None);
@@ -198,7 +575,7 @@ fn installs_two_bilingual_libraries_with_independent_releases() {
         graph["title"],
         json!({ "zhCN": "连通分量", "en": "Connected Components" })
     );
-    assert_eq!(graph["contentVersion"], 7);
+    assert_eq!(graph["contentVersion"], 1);
     assert_eq!(graph["authorId"], basic["authorId"]);
     assert_eq!(graph["sequence"], basic["sequence"]);
 
@@ -211,31 +588,68 @@ fn installs_two_bilingual_libraries_with_independent_releases() {
             &connection,
             ProblemQuery {
                 library_id: Some(BASICS.to_owned()),
-                tag_id: Some("prefix-sums".to_owned()),
+                tag_id: Some(format!("{BASICS}:prefix-sums")),
                 ..ProblemQuery::default()
             }
         ),
         [RANGE_SUMS]
     );
     let roots = archives(&connection, BASICS, None);
-    assert_eq!(roots[0]["id"], "algorithms");
+    assert_eq!(roots[0]["id"], format!("{BASICS}:algorithms"));
     assert_eq!(roots[0]["problemCount"], 0);
     assert_eq!(roots[0]["subtreeProblemCount"], 2);
 
-    let children = archives(&connection, BASICS, Some("algorithms"));
-    assert_eq!(children[0]["id"], "sequences");
+    let children = archives(&connection, BASICS, Some(&format!("{BASICS}:algorithms")));
+    assert_eq!(children[0]["id"], format!("{BASICS}:sequences"));
     assert_eq!(children[0]["problemCount"], 2);
     assert_eq!(children[0]["subtreeProblemCount"], 2);
 
     let graph_roots = archives(&connection, GRAPHS, None);
-    assert_eq!(graph_roots[0]["id"], "sequences");
+    assert_eq!(graph_roots[0]["id"], format!("{GRAPHS}:sequences"));
     assert_eq!(graph_roots[0]["subtreeProblemCount"], 1);
 }
 
 #[test]
-fn groups_current_enabled_problems_by_all_their_tags() {
+fn counts_each_problem_once_across_descendant_tags() {
+    let (_directory, mut connection) = test_database();
+    let mut files = fixture_files(BASICS);
+    edit_manifest(&mut files, |manifest| {
+        let tags = manifest["tags"].as_array_mut().unwrap();
+        for tag in tags.iter_mut() {
+            tag["parentId"] = json!("sequences");
+        }
+        tags.push(json!({"id": "sequences", "name": {"en": "Sequences"}}));
+        manifest["problems"][0]["tags"] = json!(["sequences", "prefix-sums", "scan"]);
+    });
+    install(&mut connection, files).unwrap();
+
+    let roots = navigation(&connection, Dimension::Tags, None, None);
+    let sequences = format!("{BASICS}:sequences");
+    assert_eq!(roots[0]["id"], sequences);
+    assert_eq!(roots[0]["problemCount"], 1);
+    assert_eq!(roots[0]["subtreeProblemCount"], 2);
+
+    let list = |include_descendants| {
+        listed_ids(
+            &connection,
+            ProblemQuery {
+                tag_id: Some(sequences.clone()),
+                include_descendants,
+                ..ProblemQuery::default()
+            },
+        )
+    };
+    assert_eq!(list(false), [RANGE_SUMS]);
+    assert_eq!(list(true), [RANGE_SUMS, PARENTHESIS_DEPTH]);
+}
+
+#[test]
+fn groups_local_tags_without_merging_same_ids_across_libraries() {
     let (_directory, mut connection) = test_database();
     let shared_tag = "prefix-sums";
+    let basics_tag = format!("{BASICS}:{shared_tag}");
+    let graphs_tag = format!("{GRAPHS}:{shared_tag}");
+    let scan_tag = format!("{BASICS}:scan");
     let mut graph = fixture_files(GRAPHS);
     edit_manifest(&mut graph, |manifest| {
         manifest["tags"].as_array_mut().unwrap().push(json!({
@@ -253,42 +667,42 @@ fn groups_current_enabled_problems_by_all_their_tags() {
     });
     install(&mut connection, basics).unwrap();
 
-    let groups = |connection: &Connection, library| {
-        serde_json::to_value(query::tag_groups(connection, library).unwrap()).unwrap()
-    };
-    let untagged = json!({ "id": null, "name": null, "problemCount": 1 });
+    let groups =
+        |connection: &Connection, library| navigation(connection, Dimension::Tags, library, None);
+    let untagged = json!({ "id": null, "name": null, "problemCount": 1, "subtreeProblemCount": 1 });
     assert_eq!(
         groups(&connection, None),
         json!([
-            { "id": shared_tag, "name": { "zhCN": "前缀和", "en": "Prefix Sums" }, "problemCount": 2 },
-            { "id": "scan", "name": { "zhCN": "线性扫描", "en": "Linear Scan" }, "problemCount": 1 },
-            { "id": "traversal", "name": { "zhCN": "图遍历", "en": "Graph Traversal" }, "problemCount": 1 },
+            { "id": basics_tag, "name": { "zhCN": "前缀和", "en": "Prefix Sums" }, "problemCount": 1, "subtreeProblemCount": 1 },
+            { "id": scan_tag, "name": { "zhCN": "线性扫描", "en": "Linear Scan" }, "problemCount": 1, "subtreeProblemCount": 1 },
+            { "id": graphs_tag, "name": { "zhCN": null, "en": "Graph Prefix Sums" }, "problemCount": 1, "subtreeProblemCount": 1 },
+            { "id": format!("{GRAPHS}:traversal"), "name": { "zhCN": "图遍历", "en": "Graph Traversal" }, "problemCount": 1, "subtreeProblemCount": 1 },
             untagged
         ])
     );
     assert_eq!(
         groups(&connection, Some(GRAPHS))[0],
-        json!({ "id": shared_tag, "name": { "zhCN": null, "en": "Graph Prefix Sums" }, "problemCount": 1 })
+        json!({ "id": graphs_tag, "name": { "zhCN": null, "en": "Graph Prefix Sums" }, "problemCount": 1, "subtreeProblemCount": 1 })
     );
     assert_eq!(
         listed_ids(
             &connection,
             ProblemQuery {
-                tag_id: Some(shared_tag.to_owned()),
-                ..ProblemQuery::default()
-            }
-        ),
-        [RANGE_SUMS, COMPONENTS]
-    );
-    assert_eq!(
-        listed_ids(
-            &connection,
-            ProblemQuery {
-                tag_id: Some("scan".to_owned()),
+                tag_id: Some(basics_tag),
                 ..ProblemQuery::default()
             }
         ),
         [RANGE_SUMS]
+    );
+    assert_eq!(
+        listed_ids(
+            &connection,
+            ProblemQuery {
+                tag_id: Some(graphs_tag.clone()),
+                ..ProblemQuery::default()
+            }
+        ),
+        [COMPONENTS]
     );
     assert_eq!(
         listed_ids(
@@ -314,7 +728,7 @@ fn groups_current_enabled_problems_by_all_their_tags() {
         "invalid_query"
     );
 
-    let mut update = single_problem_release(2, true, "Updated range sums statement.");
+    let mut update = single_problem_release(2, "Updated range sums statement.");
     edit_manifest(&mut update, |manifest| {
         manifest["problems"][0]["tags"] = json!([]);
     });
@@ -326,7 +740,7 @@ fn groups_current_enabled_problems_by_all_their_tags() {
     assert!(listed_ids(
         &connection,
         ProblemQuery {
-            tag_id: Some(shared_tag.to_owned()),
+            tag_id: Some(graphs_tag),
             ..ProblemQuery::default()
         }
     )
@@ -368,30 +782,95 @@ fn records_the_organizer_in_an_empty_library_release() {
 }
 
 #[test]
+fn uncategorized_and_unarchived_buckets_follow_the_current_release() {
+    let (_directory, mut connection) = test_database();
+    install(&mut connection, fixture_files(BASICS)).unwrap();
+    let mut graph = fixture_files(GRAPHS);
+    edit_manifest(&mut graph, |manifest| {
+        let problem = manifest["problems"][0].as_object_mut().unwrap();
+        problem.remove("archiveId");
+        problem.remove("tags");
+    });
+    install(&mut connection, graph).unwrap();
+    for scope in [None, Some(GRAPHS), Some(BASICS)] {
+        for dimension in [Dimension::Archives, Dimension::Tags] {
+            let roots = navigation(&connection, dimension, scope, None);
+            let bucket = roots
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|node| node["id"].is_null());
+            if scope == Some(BASICS) {
+                assert!(bucket.is_none());
+            } else {
+                assert_eq!(bucket.unwrap()["subtreeProblemCount"], 1);
+            }
+        }
+    }
+    assert_eq!(
+        listed_ids(
+            &connection,
+            ProblemQuery {
+                unarchived: true,
+                ..Default::default()
+            }
+        ),
+        [COMPONENTS]
+    );
+    assert_eq!(
+        listed_ids(
+            &connection,
+            ProblemQuery {
+                untagged: true,
+                ..Default::default()
+            }
+        ),
+        [COMPONENTS]
+    );
+    let mut update = fixture_files(GRAPHS);
+    edit_manifest(&mut update, |manifest| {
+        manifest["releaseVersion"] = json!(2)
+    });
+    install(&mut connection, update).unwrap();
+    for dimension in [Dimension::Archives, Dimension::Tags] {
+        let roots = navigation(&connection, dimension, None, None);
+        assert!(roots
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|node| !node["id"].is_null()));
+    }
+}
+
+#[test]
 fn archive_problem_lists_can_include_descendants() {
     let (_directory, mut connection) = test_database();
     install(&mut connection, fixture_files(BASICS)).unwrap();
     install(&mut connection, graph_fixture_with_sequences_archive()).unwrap();
 
     let problems = |filters| listed_ids(&connection, serde_json::from_value(filters).unwrap());
-    assert!(problems(json!({ "libraryId": BASICS, "archiveId": "algorithms" })).is_empty());
+    assert!(
+        problems(json!({ "libraryId": BASICS, "archiveId": format!("{BASICS}:algorithms") }))
+            .is_empty()
+    );
     assert_eq!(
         problems(json!({
-            "libraryId": BASICS, "archiveId": "algorithms", "includeDescendants": true
+            "libraryId": BASICS, "archiveId": format!("{BASICS}:algorithms"), "includeDescendants": true
         })),
         [RANGE_SUMS, PARENTHESIS_DEPTH]
     );
-    let direct_child = problems(json!({ "libraryId": BASICS, "archiveId": "sequences" }));
+    let direct_child =
+        problems(json!({ "libraryId": BASICS, "archiveId": format!("{BASICS}:sequences") }));
     assert_eq!(direct_child, [RANGE_SUMS, PARENTHESIS_DEPTH]);
     assert_eq!(
         problems(json!({
-            "libraryId": BASICS, "archiveId": "sequences", "includeDescendants": true
+            "libraryId": BASICS, "archiveId": format!("{BASICS}:sequences"), "includeDescendants": true
         })),
         direct_child
     );
     assert_eq!(
         problems(json!({
-            "libraryId": BASICS, "archiveId": "algorithms", "includeDescendants": true,
+            "libraryId": BASICS, "archiveId": format!("{BASICS}:algorithms"), "includeDescendants": true,
             "keyword": "Range Sums"
         })),
         [RANGE_SUMS]
@@ -399,19 +878,19 @@ fn archive_problem_lists_can_include_descendants() {
 }
 
 #[test]
-fn only_complete_releases_remove_omitted_problems_and_later_releases_can_restore_them() {
+fn full_releases_remove_omitted_problems_and_later_releases_can_restore_them() {
     let (_directory, mut connection) = test_database();
     install(&mut connection, fixture_files(BASICS)).unwrap();
     install(&mut connection, fixture_files(GRAPHS)).unwrap();
     let original = detail(&connection, RANGE_SUMS, None);
 
     let revised = "Return the inclusive sum for each query.";
-    let partial = install(&mut connection, single_problem_release(2, false, revised)).unwrap();
-    assert_eq!((partial.updated, partial.removed), (1, 0));
-    assert_eq!(partial.library.problem_count, 2);
-    let replay = install(&mut connection, single_problem_release(2, false, revised)).unwrap();
+    let full = install(&mut connection, single_problem_release(2, revised)).unwrap();
+    assert_eq!((full.updated, full.removed), (1, 1));
+    assert_eq!(full.library.problem_count, 1);
+    let replay = install(&mut connection, single_problem_release(2, revised)).unwrap();
     assert!(replay.replayed);
-    assert_eq!(replay.library.problem_count, 2);
+    assert_eq!(replay.library.problem_count, 1);
     assert_eq!(
         detail(&connection, RANGE_SUMS, None)["statement"]["en"],
         revised
@@ -420,14 +899,6 @@ fn only_complete_releases_remove_omitted_problems_and_later_releases_can_restore
         detail(&connection, RANGE_SUMS, Some(1))["statement"],
         original["statement"]
     );
-    assert_eq!(
-        detail(&connection, PARENTHESIS_DEPTH, None)["removed"],
-        false
-    );
-
-    let full = install(&mut connection, single_problem_release(3, true, revised)).unwrap();
-    assert_eq!((full.unchanged, full.removed), (1, 1));
-    assert_eq!(full.library.problem_count, 1);
     assert_eq!(detail(&connection, RANGE_SUMS, None)["contentVersion"], 2);
     assert_eq!(
         detail(&connection, PARENTHESIS_DEPTH, None)["removed"],
@@ -444,7 +915,7 @@ fn only_complete_releases_remove_omitted_problems_and_later_releases_can_restore
 
     let mut restored_files = fixture_files(BASICS);
     edit_manifest(&mut restored_files, |manifest| {
-        manifest["releaseVersion"] = json!(4)
+        manifest["releaseVersion"] = json!(3)
     });
     replace_text(&mut restored_files, "range-sums/statement.en.md", revised);
     let restored = install(&mut connection, restored_files).unwrap();
@@ -457,7 +928,7 @@ fn only_complete_releases_remove_omitted_problems_and_later_releases_can_restore
     assert_eq!(problem["id"], PARENTHESIS_DEPTH);
     assert_eq!(problem["removed"], false);
     assert_eq!(problem["contentVersion"], 1);
-    assert_eq!(detail(&connection, COMPONENTS, None)["contentVersion"], 7);
+    assert_eq!(detail(&connection, COMPONENTS, None)["contentVersion"], 1);
     assert_eq!(
         archives(&connection, BASICS, None)[0]["subtreeProblemCount"],
         2
@@ -470,12 +941,12 @@ fn rejects_conflicting_older_and_incomplete_packages_without_mutating_data() {
     install(&mut connection, fixture_files(BASICS)).unwrap();
     install(
         &mut connection,
-        single_problem_release(2, false, "Previously installed text."),
+        single_problem_release(2, "Previously installed text."),
     )
     .unwrap();
     let snapshot = detail(&connection, RANGE_SUMS, None);
 
-    let conflicting = single_problem_release(2, false, "Different text at the same release.");
+    let conflicting = single_problem_release(2, "Different text at the same release.");
     assert_eq!(
         install(&mut connection, conflicting).unwrap_err().code,
         "release_conflict"
@@ -487,7 +958,7 @@ fn rejects_conflicting_older_and_incomplete_packages_without_mutating_data() {
         "stale_release"
     );
 
-    let mut missing_statement = single_problem_release(3, true, "Newer text.");
+    let mut missing_statement = single_problem_release(3, "Newer text.");
     missing_statement.retain(|file| file.path != "range-sums/statement.zh-cn.md");
     assert_eq!(
         install(&mut connection, missing_statement)
@@ -503,7 +974,7 @@ fn rejects_conflicting_older_and_incomplete_packages_without_mutating_data() {
     assert_eq!(detail(&connection, RANGE_SUMS, None), snapshot);
     assert_eq!(
         detail(&connection, PARENTHESIS_DEPTH, None)["removed"],
-        false
+        true
     );
 }
 
@@ -514,14 +985,17 @@ fn installs_from_native_directory_and_zip_paths() {
 
     let directory = tempfile::tempdir().unwrap();
     let database = directory.path().join(db::DATABASE_FILE);
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../examples/problem-libraries")
-        .join(BASICS);
+    let folder = directory.path().join("example-basics");
+    for file in fixture_files(BASICS) {
+        let path = folder.join(file.path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, file.text).unwrap();
+    }
     let source = super::infer_import_source(&folder).unwrap();
     assert!(matches!(source, super::ImportSource::Directory));
     let imported = super::install_from_path(&database, &folder, source).unwrap();
     assert_eq!(imported[0].inserted, 2);
-    assert_eq!(imported[0].library.release_version, 2);
+    assert_eq!(imported[0].library.release_version, 1);
 
     let path = directory.path().join("graph-library.ZIP");
     let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
@@ -601,7 +1075,7 @@ fn install_rolls_back_an_earlier_write_when_a_later_write_fails() {
         .execute_batch(
             "CREATE TEMP TRIGGER fail_second_problem_version
          BEFORE INSERT ON problem_versions
-         WHEN NEW.problem_id = 'example-basics:demo:2'
+         WHEN NEW.problem_id = 'demo/example-basics:2'
          BEGIN SELECT RAISE(ABORT, 'test write failure'); END;",
         )
         .unwrap();
@@ -656,7 +1130,7 @@ fn lists_submission_metadata_for_a_single_problem_across_versions() {
     install(&mut connection, fixture_files(BASICS)).unwrap();
     install(
         &mut connection,
-        single_problem_release(2, false, "Updated range sums statement."),
+        single_problem_release(2, "Updated range sums statement."),
     )
     .unwrap();
 
@@ -706,6 +1180,9 @@ fn lists_submission_metadata_for_a_single_problem_across_versions() {
     );
     assert_eq!(first["items"][1]["contentVersion"], 2);
     assert_eq!(first["nextCursor"], "entry-49");
+    for (index, item) in first["items"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(item["id"], format!("entry-{index:02}"));
+    }
 
     let second = serde_json::to_value(
         query::list_problem_submissions(&connection, RANGE_SUMS, first["nextCursor"].as_str())
@@ -730,12 +1207,10 @@ fn disable_and_uninstall_hide_problems_but_reinstall_keeps_saved_references() {
     install(&mut connection, fixture_files(BASICS)).unwrap();
     install(&mut connection, fixture_files(GRAPHS)).unwrap();
     connection.execute_batch(
-        "INSERT INTO problem_lists (id, name) VALUES ('practice', 'Practice');
-         INSERT INTO problem_list_items (list_id, problem_id) VALUES ('practice', 'example-basics:demo:1');
-         INSERT INTO personal_favorite_groups (id, name) VALUES ('saved', 'Saved');
-         INSERT INTO favorites (group_id, problem_id, created_at) VALUES ('saved', 'example-basics:demo:1', 1);
+        "INSERT INTO personal_favorite_groups (id, name) VALUES ('saved', 'Saved');
+         INSERT INTO favorites (group_id, problem_id, created_at) VALUES ('saved', 'demo/example-basics:1', 1);
          INSERT INTO submissions (id, problem_id, content_version, source, language, created_at, status)
-             VALUES ('entry', 'example-basics:demo:1', 1, 'int main() {}', 'cpp', 1, 'accepted');",
+             VALUES ('entry', 'demo/example-basics:1', 1, 'int main() {}', 'cpp', 1, 'accepted');",
     ).unwrap();
 
     let disabled =
@@ -745,9 +1220,11 @@ fn disable_and_uninstall_hide_problems_but_reinstall_keeps_saved_references() {
         listed_ids(&connection, ProblemQuery::default()),
         [COMPONENTS]
     );
-    assert!(query::archive_children(&connection, BASICS, None)
-        .unwrap()
-        .is_empty());
+    assert!(
+        query::navigation_children(&connection, Dimension::Archives, Some(BASICS), None)
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         detail(&connection, RANGE_SUMS, None)["libraryStatus"],
         "disabled"
@@ -782,10 +1259,9 @@ fn disable_and_uninstall_hide_problems_but_reinstall_keeps_saved_references() {
     let referenced_version: i64 = connection
         .query_row(
             "SELECT submissions.content_version
-         FROM problem_list_items
-         JOIN favorites USING (problem_id)
+         FROM favorites
          JOIN submissions USING (problem_id)
-         WHERE list_id = 'practice' AND group_id = 'saved' AND id = 'entry' AND problem_id = ?1",
+         WHERE group_id = 'saved' AND id = 'entry' AND problem_id = ?1",
             [RANGE_SUMS],
             |row| row.get(0),
         )
@@ -797,15 +1273,25 @@ fn disable_and_uninstall_hide_problems_but_reinstall_keeps_saved_references() {
 fn opens_current_schema_and_reopens_installed_problems() {
     let directory = tempfile::tempdir().unwrap();
     let database = directory.path().join(db::DATABASE_FILE);
-    Connection::open(&database)
-        .unwrap()
-        .execute_batch(
-            "CREATE TABLE earlier_data (value TEXT);
-         INSERT INTO earlier_data VALUES ('preserved');",
-        )
-        .unwrap();
 
     let mut connection = db::open(&database).unwrap();
+    let assert_initial_state = |connection: &Connection| {
+        let groups: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM personal_favorite_groups WHERE id = 'default'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(groups, 1);
+        let violations: i64 = connection
+            .query_row("SELECT COUNT(*) FROM pragma_foreign_key_check", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(violations, 0);
+    };
+    assert_initial_state(&connection);
     assert_eq!(
         connection
             .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
@@ -816,14 +1302,95 @@ fn opens_current_schema_and_reopens_installed_problems() {
     drop(connection);
 
     let reopened = db::open(&database).unwrap();
+    assert_initial_state(&reopened);
     assert_eq!(detail(&reopened, RANGE_SUMS, None)["contentVersion"], 1);
-    let value: String = reopened
-        .query_row("SELECT value FROM earlier_data", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(value, "preserved");
-    assert!(reopened.execute(
-        "INSERT INTO problem_list_items (list_id, problem_id) VALUES ('missing-list', 'missing-problem')", [],
-    ).is_err());
+    assert_sqlite_constraint(
+        reopened.execute(
+            "INSERT INTO favorites (group_id, problem_id, created_at) VALUES ('default', 'missing-problem', 1)", [],
+        ),
+        rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY,
+    );
+}
+
+fn assert_sqlite_constraint(result: rusqlite::Result<usize>, expected: i32) {
+    let error = result.unwrap_err();
+    assert_eq!(
+        error.sqlite_error().map(|e| e.extended_code),
+        Some(expected),
+        "{error}"
+    );
+}
+
+#[test]
+fn version_rows_require_the_problem_and_archive_to_belong_to_the_same_library() {
+    use rusqlite::ffi::SQLITE_CONSTRAINT_FOREIGNKEY;
+    let (_directory, mut connection) = test_database();
+    install(&mut connection, fixture_files(BASICS)).unwrap();
+    install(&mut connection, fixture_files(GRAPHS)).unwrap();
+
+    let insert = "INSERT INTO problem_versions
+        (problem_id, library_id, content_version, title_en, statement_en, archive_id)
+        VALUES (?1, ?2, 2, 'Title', 'Statement', ?3)";
+    // This archive exists, but only in the graph package.
+    assert_sqlite_constraint(
+        connection.execute(insert, [RANGE_SUMS, BASICS, "graphs"]),
+        SQLITE_CONSTRAINT_FOREIGNKEY,
+    );
+    // A NULL archive cannot bypass validation of the version's owner.
+    assert_sqlite_constraint(
+        connection.execute(
+            insert,
+            rusqlite::params![RANGE_SUMS, GRAPHS, Option::<&str>::None],
+        ),
+        SQLITE_CONSTRAINT_FOREIGNKEY,
+    );
+    assert_sqlite_constraint(
+        connection.execute(
+            "DELETE FROM archives WHERE library_id = ?1 AND id = 'sequences'",
+            [BASICS],
+        ),
+        SQLITE_CONSTRAINT_FOREIGNKEY,
+    );
+    assert_eq!(
+        detail(&connection, RANGE_SUMS, None)["archiveId"],
+        format!("{BASICS}:sequences")
+    );
+}
+
+#[test]
+fn enforces_canonical_immutable_problem_ids_and_dependency_bounds() {
+    use rusqlite::ffi::{SQLITE_CONSTRAINT_CHECK, SQLITE_CONSTRAINT_TRIGGER};
+    let (_directory, mut connection) = test_database();
+    install(&mut connection, fixture_files(BASICS)).unwrap();
+    install(&mut connection, fixture_files(GRAPHS)).unwrap();
+
+    assert_sqlite_constraint(
+        connection.execute(
+            "INSERT INTO problems (id, library_id, sequence, content_version, content_hash)
+             VALUES ('demo/example-basics:42', ?1, 43, 1, 'sample')",
+            [BASICS],
+        ),
+        SQLITE_CONSTRAINT_CHECK,
+    );
+    assert_sqlite_constraint(
+        connection.execute(
+            "UPDATE problems SET id = library_id || ':42', sequence = 42 WHERE id = ?1",
+            [RANGE_SUMS],
+        ),
+        SQLITE_CONSTRAINT_TRIGGER,
+    );
+    let insert = "INSERT INTO package_dependencies (library_id, required_id, min_release_version)
+                  VALUES (?1, ?2, ?3)";
+    for (required_id, min_version) in [
+        (BASICS, 1_i64),
+        (GRAPHS, 0),
+        (GRAPHS, 9_007_199_254_740_992),
+    ] {
+        assert_sqlite_constraint(
+            connection.execute(insert, rusqlite::params![BASICS, required_id, min_version]),
+            SQLITE_CONSTRAINT_CHECK,
+        );
+    }
 }
 
 #[test]
@@ -1006,7 +1573,7 @@ fn personal_favorites_keep_unavailable_and_removed_problems_across_reopens() {
     assert!(listed_ids(&connection, ProblemQuery::default()).is_empty());
     install(
         &mut connection,
-        single_problem_release(2, true, "Updated statement"),
+        single_problem_release(2, "Updated statement"),
     )
     .unwrap();
     drop(connection);
@@ -1019,90 +1586,4 @@ fn personal_favorites_keep_unavailable_and_removed_problems_across_reopens() {
     assert_eq!(removed["contentVersion"], 1);
     assert_eq!(favorite_item(&reopened, PersonalScope::Favorites), removed);
     assert_eq!(listed_ids(&reopened, ProblemQuery::default()), [RANGE_SUMS]);
-}
-
-#[test]
-fn merges_legacy_favorite_groups_into_default_once_and_keeps_earliest_timestamps() {
-    let (directory, mut connection) = test_database();
-    install(&mut connection, fixture_files(BASICS)).unwrap();
-    install(&mut connection, fixture_files(GRAPHS)).unwrap();
-    connection
-        .execute_batch(
-            "INSERT INTO personal_favorite_groups (id, name) VALUES
-             ('to-do', 'To do'), ('mistakes', 'Mistakes'), ('review', 'To review'),
-             ('default', 'Default favorites'), ('saved', 'My favorites');
-         INSERT INTO favorites (group_id, problem_id, created_at) VALUES
-             ('to-do', 'example-basics:demo:1', 25),
-             ('mistakes', 'example-basics:demo:1', 30),
-             ('review', 'example-basics:demo:1', 15),
-             ('default', 'example-basics:demo:1', 40),
-             ('review', 'example-basics:demo:2', 9),
-             ('default', 'example-basics:demo:2', 2),
-             ('review', 'example-graphs:demo:1', 8),
-             ('saved', 'example-basics:demo:1', 50);",
-        )
-        .unwrap();
-    drop(connection);
-
-    let path = directory.path().join(db::DATABASE_FILE);
-    let mut reopened = db::open(&path).unwrap();
-    let groups = personal::list_collections(&reopened).unwrap();
-    assert_eq!(
-        groups
-            .iter()
-            .map(|group| (group.id.as_str(), group.problem_count))
-            .collect::<Vec<_>>(),
-        [("default", 3), ("saved", 1)]
-    );
-    {
-        let mut statement = reopened.prepare(
-            "SELECT group_id, problem_id, created_at FROM favorites ORDER BY group_id, problem_id",
-        ).unwrap();
-        let timestamps = statement
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
-            .unwrap()
-            .collect::<rusqlite::Result<Vec<(String, String, i64)>>>()
-            .unwrap();
-        assert_eq!(
-            timestamps
-                .iter()
-                .map(|(group, problem, time)| (group.as_str(), problem.as_str(), *time))
-                .collect::<Vec<_>>(),
-            [
-                ("default", RANGE_SUMS, 15),
-                ("default", PARENTHESIS_DEPTH, 2),
-                ("default", COMPONENTS, 8),
-                ("saved", RANGE_SUMS, 50),
-            ]
-        );
-    }
-    let default_favorites = || PersonalScope::Favorite {
-        id: "default".to_owned(),
-    };
-    assert_eq!(
-        listed_ids(&reopened, personal_query(default_favorites())),
-        [RANGE_SUMS, PARENTHESIS_DEPTH, COMPONENTS]
-    );
-    for _ in 0..2 {
-        personal::set_membership(&mut reopened, "default", RANGE_SUMS, false).unwrap();
-    }
-    assert_eq!(
-        personal::set_membership(&mut reopened, "review", RANGE_SUMS, true)
-            .unwrap_err()
-            .code,
-        "personal_not_found"
-    );
-    drop(reopened);
-
-    let reopened = db::open(&path).unwrap();
-    assert_eq!(
-        listed_ids(&reopened, personal_query(default_favorites())),
-        [PARENTHESIS_DEPTH, COMPONENTS]
-    );
-    assert_eq!(
-        personal::memberships(&reopened, RANGE_SUMS)
-            .unwrap()
-            .favorite_ids,
-        ["saved"]
-    );
 }

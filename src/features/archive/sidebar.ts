@@ -1,5 +1,5 @@
 import type { SidebarSection } from "../../workspace/sidebarMenu";
-import { ArchiveNavigation } from "./ArchiveNavigation";
+import { ArchiveRows, LibraryArchiveRows } from "./ArchiveNavigation";
 
 export default {
   id: "archive",
@@ -12,8 +12,15 @@ export default {
       id: "all-archives",
       title: "allArchives",
       children: [
-        { kind: "view", viewId: "archive", variant: "contests", Row: ArchiveNavigation },
-        { kind: "view", viewId: "archive", variant: "libraries", Row: ArchiveNavigation },
+        { kind: "rows", id: "archives", Rows: ArchiveRows },
+      ],
+    },
+    {
+      kind: "group",
+      id: "library-archives",
+      title: "libraryArchives",
+      children: [
+        { kind: "rows", id: "libraries", Rows: LibraryArchiveRows },
       ],
     },
   ],

@@ -47,6 +47,11 @@ export function WorkspaceMenu({ section, onOpen, onUpdateTarget }: WorkspaceMenu
             );
           }
 
+          if (item.kind === "rows") {
+            return <item.Rows key={item.id} depth={depth} selectedEntry={selectedEntry}
+              onOpen={openEntry} onUpdateTarget={onUpdateTarget} />;
+          }
+
           const view = workspaceViews.get(item.viewId);
           if (!view) return null;
           const variant = item.variant === undefined ? undefined : view.variants?.[item.variant];

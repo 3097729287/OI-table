@@ -30,10 +30,22 @@ fn append_to_file(path: &Path, suffix: &[u8]) {
 }
 
 #[test]
+fn opens_a_new_problem_without_creating_a_draft_file() -> Result<()> {
+    let directory = tempfile::tempdir().unwrap();
+    let draft_directory = directory.path().join("problem-drafts");
+    let drafts = store(&draft_directory);
+    let name = file_name("haloneko/icpc-2026-shenyang:1")?;
+
+    assert!(drafts.get(&name)?.is_none());
+    assert!(!draft_directory.exists());
+    Ok(())
+}
+
+#[test]
 fn restores_legacy_drafts_and_applies_ordered_utf16_edits_to_each_language() -> Result<()> {
     let directory = tempfile::tempdir().unwrap();
-    let first = file_name("sample:editor:1")?;
-    let second = file_name("sample:editor:2")?;
+    let first = file_name("sample/editor:1")?;
+    let second = file_name("sample/editor:2")?;
     Storage::new(directory.path().to_owned())
         .write(
             &first,
@@ -79,7 +91,7 @@ fn restores_legacy_drafts_and_applies_ordered_utf16_edits_to_each_language() -> 
 #[test]
 fn ignores_torn_tail_and_skips_compacted_records_and_acknowledged_retries() -> Result<()> {
     let directory = tempfile::tempdir().unwrap();
-    let name = file_name("sample:editor:1")?;
+    let name = file_name("sample/editor:1")?;
     let journal = directory.path().join(SHARED_JOURNAL);
     let drafts = store(directory.path());
     let first = || {
@@ -148,7 +160,7 @@ fn ignores_torn_tail_and_skips_compacted_records_and_acknowledged_retries() -> R
 #[test]
 fn rejects_invalid_ranges_and_revision_gaps_without_discarding_confirmed_data() -> Result<()> {
     let directory = tempfile::tempdir().unwrap();
-    let name = file_name("sample:editor:1")?;
+    let name = file_name("sample/editor:1")?;
     let journal = directory.path().join(SHARED_JOURNAL);
     let drafts = store(directory.path());
     let source = batch(
@@ -196,7 +208,7 @@ fn rejects_invalid_ranges_and_revision_gaps_without_discarding_confirmed_data() 
 #[test]
 fn enforces_the_size_limit_after_the_entire_batch_without_writing_a_snapshot() -> Result<()> {
     let directory = tempfile::tempdir().unwrap();
-    let name = file_name("sample:editor:1")?;
+    let name = file_name("sample/editor:1")?;
     let journal = directory.path().join(SHARED_JOURNAL);
     let drafts = store(directory.path());
     let add_large_text = json!({
@@ -230,7 +242,7 @@ fn enforces_the_size_limit_after_the_entire_batch_without_writing_a_snapshot() -
 #[test]
 fn preserves_the_shared_journal_when_a_checkpoint_can_only_write_some_snapshots() -> Result<()> {
     let directory = tempfile::tempdir().unwrap();
-    let mut names = [file_name("sample:editor:1")?, file_name("sample:editor:2")?];
+    let mut names = [file_name("sample/editor:1")?, file_name("sample/editor:2")?];
     names.sort_unstable();
     let [first_name, second_name] = names;
     let journal = directory.path().join(SHARED_JOURNAL);
@@ -275,7 +287,7 @@ fn preserves_the_shared_journal_when_a_checkpoint_can_only_write_some_snapshots(
 fn restores_per_problem_journals_before_the_shared_history_and_cleans_them_after_checkpoint(
 ) -> Result<()> {
     let directory = tempfile::tempdir().unwrap();
-    let name = file_name("sample:editor:1")?;
+    let name = file_name("sample/editor:1")?;
     let legacy = directory.path().join(&name).with_extension("journal");
     let snapshot = directory.path().join(&name);
     let shared = directory.path().join(SHARED_JOURNAL);
@@ -325,7 +337,7 @@ fn checkpoints_interleaved_drafts_even_after_they_leave_the_memory_cache() -> Re
     let directory = tempfile::tempdir().unwrap();
     let drafts = store(directory.path());
     for index in 1..=18 {
-        let name = file_name(&format!("sample:editor:{index}"))?;
+        let name = file_name(&format!("sample/editor:{index}"))?;
         let change = batch(
             "first",
             0,
@@ -335,7 +347,7 @@ fn checkpoints_interleaved_drafts_even_after_they_leave_the_memory_cache() -> Re
         );
         assert_eq!(drafts.append(&name, change)?, 1);
     }
-    let first = file_name("sample:editor:1")?;
+    let first = file_name("sample/editor:1")?;
     assert_eq!(
         drafts.append(
             &first,
@@ -356,7 +368,7 @@ fn checkpoints_interleaved_drafts_even_after_they_leave_the_memory_cache() -> Re
     drafts.checkpoint()?;
     let reopened = store(directory.path());
     for index in 1..=18 {
-        let name = file_name(&format!("sample:editor:{index}"))?;
+        let name = file_name(&format!("sample/editor:{index}"))?;
         assert!(directory.path().join(&name).is_file());
         let loaded = reopened.get(&name)?.unwrap();
         assert_eq!(loaded.revision, if index == 1 { 2 } else { 1 });
@@ -369,7 +381,7 @@ fn checkpoints_interleaved_drafts_even_after_they_leave_the_memory_cache() -> Re
 fn rejects_shared_records_with_non_hash_snapshot_filenames() -> Result<()> {
     let directory = tempfile::tempdir().unwrap();
     let journal = directory.path().join(SHARED_JOURNAL);
-    let name = file_name("sample:editor:1")?;
+    let name = file_name("sample/editor:1")?;
     let invalid = format!(
         "{}\n",
         json!({
@@ -390,18 +402,23 @@ fn validates_problem_ids_and_keeps_one_result_per_base_revision() -> Result<()> 
     for problem_id in [
         "",
         "../file",
-        "sample:editor:0",
-        "sample:editor:1:2",
-        "sample:editor:01",
-        "sample:editor:+1",
+        "sample:editor:1",
+        "sample/editor/other:1",
+        "sample/../editor:1",
+        "sample/editor:0",
+        "sample/editor:1:2",
+        "sample/editor:01",
+        "sample/editor:+1",
+        "sample/editor:9007199254740992",
     ] {
         assert_eq!(
             file_name(problem_id).unwrap_err().code,
             "invalid_problem_id"
         );
     }
+    assert!(file_name("sample/editor:9007199254740991").is_ok());
     let directory = tempfile::tempdir().unwrap();
-    let name = file_name("sample:editor:1")?;
+    let name = file_name("sample/editor:1")?;
     let drafts = store(directory.path());
     let results = std::thread::scope(|scope| {
         let first = scope.spawn(|| {
